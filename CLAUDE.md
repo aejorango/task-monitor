@@ -1156,7 +1156,12 @@ HARNESS=desktop npx vite --config dev/mobile.vite.config.js --port 5178
                      # a superadmin (launch.json: "desktop-harness").
 npm run build        # produces dist/
 npm run deploy       # builds + deploys dist/ to Firebase Hosting
-npm run deploy:rules # Firestore + Storage rules
+npm run deploy:rules # Firestore + Storage rules. FAILS until somebody presses
+                     # "Get started" on Storage in the console: the two halves
+                     # go in one command, so the missing bucket aborts both and
+                     # a Firestore rules change cannot ship at all.
+npm run deploy:rules:firestore
+                     # Firestore rules alone — the one that works today.
 npm run deploy:pages # legacy: push dist/ to the gh-pages branch
 ```
 

@@ -18,6 +18,13 @@ import process from 'node:process';
 const TARGETS = {
   hosting:   ['hosting'],
   rules:     ['firestore:rules', 'storage:rules'],
+  // Firestore rules ALONE. `rules` also sends storage:rules, and Firebase
+  // Storage has never been set up on this project — which aborts the WHOLE
+  // command before either half is deployed. So the obvious script cannot ship
+  // a Firestore rules change at all, and every time this has come up it has
+  // been worked around by hand. Until somebody presses "Get started" on
+  // Storage in the console, this is the target to use.
+  'rules:firestore': ['firestore:rules'],
   indexes:   ['firestore:indexes'],
   // The AI proxy. Needs the Blaze plan: a function that calls Anthropic makes
   // an outbound request, which Spark does not allow.
