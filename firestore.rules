@@ -551,6 +551,22 @@ service cloud.firestore {
             && request.resource.data.email == request.auth.token.email;
       }
 
+      // Whether this account wants the daily reminder email, and nothing else.
+      //
+      // Deliberately a SECOND narrow branch rather than another entry in
+      // isSelfDisplayEdit's list: that function also pins `email` to the
+      // token, which is exactly the check that stops somebody pointing their
+      // profile at another address — and the digest is sent to `email`. Adding
+      // a key there would have let one write change both the switch and the
+      // address it posts to. This branch changes the switch and may not touch
+      // the address at all.
+      function isSelfDigestEdit(userId) {
+        return request.auth.uid == userId
+            && request.resource.data.diff(resource.data).affectedKeys()
+                 .hasOnly(['dailyDigest'])
+            && request.resource.data.dailyDigest.enabled is bool;
+      }
+
       // Mirrors the create rule: an email on the hardcoded superadmin list may
       // promote itself. Needed when the list gains an email after that person
       // has already signed in once — without it they can never reach
@@ -568,6 +584,7 @@ service cloud.firestore {
                       isApprovedSuperadmin()
                       || isSelfPromotingSuperadmin(userId)
                       || isSelfDisplayEdit(userId)
+                      || isSelfDigestEdit(userId)
                     );
 
       // No deletes — historical records are kept.

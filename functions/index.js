@@ -29,6 +29,11 @@ export { onTaskWritten, onActivityWritten } from './webhooks.js';
 // Settings → Automations.
 export { onTaskAutomations } from './automations.js';
 
+// The daily reminder email — 7am Manila, opt-in per account. The one thing in
+// here that reaches OUT to a person rather than waiting to be asked, which is
+// why it is opt-in and why it can only ever send once a day (see dailyDigest.js).
+export { dailyTaskDigest, sendDigestNow } from './dailyDigest.js';
+
 const ANTHROPIC_URL = 'https://api.anthropic.com/v1/messages';
 const ANTHROPIC_VERSION = '2023-06-01';
 

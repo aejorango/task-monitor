@@ -730,6 +730,41 @@ Which hub each one belongs to, and in what order its tab strip lists them, is
 - **Google sign-in** — `signInWithGoogle()` does `linkWithPopup` if anonymous (keeps existing data), `signInWithPopup` otherwise. `signOutUser()` signs out then re-anonymous-signs-in so the app stays usable. Sidebar footer shows avatar + name when signed in.
 - **Due-task alerts** — `DueTaskAlertModal` is mounted once in `ApprovedApp` (App.jsx) and shows **one task at a time**. Eligibility lives in the pure module `src/services/dueAlerts.js` (`isDueForAlert`, `buildAlertQueue`): not done, has `plan.endDate`, and `plan.endDate <= today + leadDays`. Queue order: most overdue → priority → title. `useDueAlertQueue` recomputes every 60 s and on task changes, keeps the on-screen task pinned, and hides (without dequeuing) during quiet hours, while another `.modal-backdrop` / the celebration is open, or while the timer runs for that task. **Snooze / skip are per-device localStorage** (`task-monitor.dueAlerts.{snooze,skip}.v1.<uid>`) — tasks are shared, so never persist them on the task doc. The prompt block calls `generateClaudePrompt` once per task and caches it in `task-monitor.dueAlerts.prompt.v1.<taskId>` keyed by `updatedAt` (user edits are kept); **Run** goes through `askAI` (`meta.kind = 'due-alert-run'`). The browser notification scan (`useOverdueScan`) uses the same `buildAlertQueue`, so both surfaces agree. Settings → *Due-task alerts* stores `settings.dueAlerts` `{ enabled, leadDays, defaultSnoozeMin, quietFrom, quietTo }`. **`enabled` defaults to `false`** — it interrupts and it spends AI budget, so it is opt-in. Devices that saved the old default-on value are cleared once by `applyDueAlertOptIn` in `useSettings.js` (flagged by `task-monitor.dueAlerts.optIn.v1`, so a deliberate opt-in is never undone). `enabled` gates **both** surfaces: the modal and `useOverdueScan`'s browser notifications. It used to gate only the modal, so a user who switched alerts off kept getting desktop banners every five minutes and read that as broken (T-0107). Keyboard: Esc = default snooze, D = done, S = skip. The × in the dialog header is **close all**: it mutes every alert for the rest of the day on this device (`task-monitor.dueAlerts.mutedOn.v1.<uid>`, nothing is skipped); `DueAlertBell` was the topbar's on/off **switch** for the whole feature; the top bar was cleared in T-0146 and it is no longer mounted, so **Settings → Notifications** is the switch. That is the only reason removing it was safe: a feature whose only control is hidden while it is off has no way back on.
 - **Automations** — "when this happens, do that", authored in Settings → Automations as dropdowns and run by `onTaskAutomations` (`functions/automations.js`). The vocabularies, the matching, the plan, the one-sentence description and the refusals all live in the pure `functions/src/automations.js`, which the **editor imports directly** — one vocabulary, so the form and the runner can never mean different things. Admin-only to write, member-readable. Every run is logged to `automationRuns`; "Tell someone" writes a `notifications` doc that the same panel shows the person it was for. Loop guards: `wouldLoop()` refuses a rule that would set off its own trigger, and every write the runner makes carries `lastAutomationRunId` so the next `onDocumentWritten` ignores it.
+- **Daily reminder email** (T-0164) — the app stopped only taking dictation: at
+  **07:00 Asia/Manila** `dailyTaskDigest` (`functions/dailyDigest.js`) sends one
+  message carrying **what is due today, what is due tomorrow, and the top five
+  still open from the last seven days** — the three buckets as asked for. Which
+  tasks and what it says are the pure, tested `functions/src/digest.js`; the
+  function only reads, de-duplicates and sends. Six things about it are load-bearing:
+  **It is opt-in per ACCOUNT.** `users/{uid}.dailyDigest.enabled`, set in
+  Settings → Notifications, default false, and the sender also requires
+  `status == 'approved'`. Not `useSettings` — that is per-device localStorage
+  and a Cloud Function has no device to read it from. Emailing a teammate who
+  never asked is how a Gmail sender gets filtered.
+  **Once a day is enforced, not hoped for.** Cloud Scheduler delivers *at least*
+  once, so `digestSends/{uid}_{date}` is created with `create()` — which fails
+  if it exists — and the claim is taken **before** the send. A failure that
+  costs somebody one morning is the better way to be wrong than an inbox that
+  gets the same digest twice; the outcome is merged back onto the claim so a
+  silent failure is still visible. `retryCount: 0` for the same reason.
+  **One query, not one per person.** A single range on `plan.endDate` across the
+  nine-day window (no composite index — a range on one field), grouped by
+  `assignedTo` in memory. Twenty recipients would otherwise be twenty passes
+  over mostly the same rows.
+  **Manila days, not UTC days.** `isoInZone()` formats against the zone;
+  `toISOString()` files the whole Manila morning under yesterday and the digest
+  comes out a day wrong.
+  **"Top 5" says what it cut from** — "top 5 of 12" — and a morning with nothing
+  in any bucket is **skipped, not sent empty**: a daily email that arrives blank
+  is a daily email people stop opening, and then the one that matters is missed.
+  **The credential is never in the repo.** `GMAIL_APP_PASSWORD` is a Google App
+  Password for `blueinnovation.ph@gmail.com` in Secret Manager
+  (`npx firebase functions:secrets:set GMAIL_APP_PASSWORD`), read with
+  `defineSecret().value()` **inside** the handler — reading it at module scope
+  fails the deploy rather than the call. Sending needs Blaze (outbound SMTP).
+  `sendDigestNow` is a callable that runs the identical path to the caller's own
+  address without spending the day's claim, because otherwise the first proof
+  the whole chain works is an email that does or does not arrive tomorrow.
 
 ## AI provider layer
 
@@ -1065,8 +1100,15 @@ src/
 - Real-time collaborative text editing.
 - Server-sent push (FCM or similar). The service worker in `public/sw.js` only fires **local**
   notifications from a client-side overdue scan; nothing is pushed from a server.
-- Email digests / SMTP — notifications are the service worker plus in-app surfaces.
-  (This is why the app never promises an approval email.)
+- Email **beyond the daily reminder** (T-0164, below). One schedule, one
+  template, to the person's own address, opt-in. No transactional mail, no
+  invitations by email, no approval email, and nothing triggered by a write —
+  `functions/dailyDigest.js` has one `onSchedule` and one callable, and that
+  is the whole surface. **The approval email in particular stays impossible**:
+  approval is not a thing this sends, which is why
+  `services/approvalCopy.js` still says no email is sent and
+  `tests/ui/approvalScreens.test.mjs` still fails the build on any screen that
+  promises one.
 
 **Also shipped since the list was written:**
 

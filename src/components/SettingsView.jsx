@@ -65,6 +65,9 @@ import { useDialog } from './Dialog';
 import { versionLine } from '../services/appVersion';
 import { downloadFile } from '../services/download';
 import { friendlyError } from '../services/access';
+import {
+  DEFAULT_DIGEST, digestErrorMessage, sendDigestNow, setDigestEnabled, subscribeToDigestPref,
+} from '../services/dailyDigest';
 import { PageActions, PageSubtitle } from './PageHeader';
 import Avatar from './Avatar';
 import { ROLES, accessTiles, lastLogged, roleCounts, roleOf, scopeOf } from '../services/accessControl';
@@ -80,7 +83,7 @@ import { ROLES, accessTiles, lastLogged, roleCounts, roleOf, scopeOf } from '../
  */
 const SETTINGS_SECTIONS = {
   preferences:   ['appearance', 'account', 'defaults'],
-  notifications: ['notifications', 'due-alerts'],
+  notifications: ['notifications', 'daily-digest', 'due-alerts'],
   workspaces:    ['workspaces'],
   users:         ['companies', 'users'],
   'ai-data':     ['knowledge', 'ai-brain', 'ai', 'ai-fallback', 'webhooks', 'data', 'about'],
@@ -386,6 +389,18 @@ export default function SettingsView({ section = 'preferences' }) {
               you are looking at another window.
             </p>
           )}
+        </section>
+        )}
+
+{show('daily-digest') && (
+        <section id="settings-daily-digest" className="review-section htu-section">
+          <h2 className="review-h2-accent">Daily reminder email</h2>
+          <p className="muted small" style={{ marginTop: 0 }}>
+            One message a morning: everything due that day, what is due the next day, and the
+            five oldest things still open from the past week. It is sent once a day and never
+            more, whatever happens.
+          </p>
+          <DailyDigestSettings />
         </section>
         )}
 
@@ -805,6 +820,100 @@ function AiBrainSection() {
         </p>
       )}
     </section>
+  );
+}
+
+// Settings → Notifications → Daily reminder email.
+//
+// The switch is on the ACCOUNT (`users/{uid}.dailyDigest`), not in
+// `useSettings` — that hook is per-device localStorage and the thing that
+// sends the email is a Cloud Function, which has no device to read. See
+// services/dailyDigest.js.
+//
+// "Send me today's" is here because otherwise the first proof that the whole
+// chain works — credential, query, template, delivery — is an email that
+// either does or does not turn up tomorrow morning.
+function DailyDigestSettings() {
+  const toast = useToast();
+  const { userId } = useAuth();
+  const [pref, setPref] = useState(DEFAULT_DIGEST);
+  const [loaded, setLoaded] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [sending, setSending] = useState(false);
+  const address = auth.currentUser?.email || '';
+
+  useEffect(() => {
+    if (!userId) return undefined;
+    return subscribeToDigestPref(userId, (next) => { setPref(next); setLoaded(true); });
+  }, [userId]);
+
+  const toggle = async (enabled) => {
+    setBusy(true);
+    try {
+      await setDigestEnabled(userId, enabled);
+      toast.success(enabled
+        ? `Daily reminders are on. The first one arrives at 7:00 AM.`
+        : 'Daily reminders are off.');
+    } catch (err) {
+      console.error('[digest] could not save the preference:', err);
+      toast.error(friendlyError(err, 'Could not save that. Please try again.'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const sendNow = async () => {
+    setSending(true);
+    try {
+      const res = await sendDigestNow();
+      if (res?.sent) toast.success(`Sent to ${res.to}. Check your inbox.`);
+      // Nothing due is not a failure — say which it was rather than claiming
+      // a send that never happened.
+      else toast.info(res?.reason || 'There was nothing to send today.');
+    } catch (err) {
+      console.error('[digest] test send failed:', err);
+      toast.error(digestErrorMessage(err));
+    } finally {
+      setSending(false);
+    }
+  };
+
+  return (
+    <>
+      <div className="field-row">
+        <div className="field">
+          <label className="label">Daily reminders</label>
+          <select
+            className="select"
+            value={pref.enabled ? 'on' : 'off'}
+            disabled={!loaded || busy || !userId}
+            onChange={(e) => toggle(e.target.value === 'on')}
+          >
+            <option value="on">Enabled</option>
+            <option value="off">Off</option>
+          </select>
+        </div>
+        <div className="field">
+          <label className="label">Goes to</label>
+          <div className="pe-fld" style={{ minHeight: 34, display: 'flex', alignItems: 'center' }}>
+            {address || <span className="muted">your account address</span>}
+          </div>
+        </div>
+      </div>
+      <p className="muted small" style={{ marginTop: 2 }}>
+        Sent at <strong>7:00 AM</strong> Manila time, covering the tasks assigned to you across
+        every workspace you belong to. A morning with nothing due is skipped rather than sent
+        empty. Off for everyone until each person switches it on here.
+      </p>
+      <div style={{ display: 'flex', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
+        <button className="btn btn-sm" onClick={sendNow} disabled={sending || !userId}>
+          {sending ? 'Sending…' : "Send me today's"}
+        </button>
+        <span className="muted small" style={{ alignSelf: 'center' }}>
+          A test send goes only to you, and does not use up the day's one.
+        </span>
+      </div>
+    </>
   );
 }
 
