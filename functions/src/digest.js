@@ -95,6 +95,33 @@ export function isOpen(task) {
   return !task.deleted && !task.archived;
 }
 
+/**
+ * Is this task one of mine?
+ *
+ * Two ways, and the second is the one that matters in practice. **Assigned to
+ * me** is obvious. **Unassigned and created by me** is the common case this
+ * originally missed: nobody assigns a task to themselves in a tool they mostly
+ * use alone, so most tasks here carry `assignedTo: []` — on the day this was
+ * written, five of the eight open tasks in the window did, and every one of
+ * them reached nobody. The board shows them, so an email that claims to
+ * remind you about your work has to as well.
+ *
+ * A task assigned to somebody ELSE is not mine even if I created it: handing
+ * work over is exactly what assigning means. And an unassigned task somebody
+ * else created is theirs, not everyone's — otherwise one person's note to self
+ * lands in twenty inboxes.
+ */
+export function isMine(task, uid) {
+  if (!task || !uid) return false;
+  const assignees = Array.isArray(task.assignedTo) ? task.assignedTo : [];
+  if (assignees.length > 0) return assignees.includes(uid);
+  const external = Array.isArray(task.assignedToExternal) ? task.assignedToExternal : [];
+  // Given to a name that is not an account yet — somebody has taken it on,
+  // and it is not the creator's any more.
+  if (external.length > 0) return false;
+  return task.userId === uid;
+}
+
 function priorityRank(p) {
   const r = PRIORITY_RANK[String(p || '').toLowerCase()];
   return r === undefined ? PRIORITY_RANK.medium : r;

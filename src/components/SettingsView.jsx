@@ -901,9 +901,10 @@ function DailyDigestSettings() {
         </div>
       </div>
       <p className="muted small" style={{ marginTop: 2 }}>
-        Sent at <strong>7:00 AM</strong> Manila time, covering the tasks assigned to you across
-        every workspace you belong to. A morning with nothing due is skipped rather than sent
-        empty. Off for everyone until each person switches it on here.
+        Sent at <strong>7:00 AM</strong> Manila time, covering tasks assigned to you
+        <em>and</em> anything you created that has not been handed to anyone, across every
+        workspace you belong to. A morning with nothing due is skipped rather than sent empty.
+        Off for everyone until each person switches it on here.
       </p>
       <div style={{ display: 'flex', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
         <button className="btn btn-sm" onClick={sendNow} disabled={sending || !userId}>

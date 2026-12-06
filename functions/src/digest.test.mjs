@@ -8,7 +8,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   DIGEST_SIZE, addDays, buildDigest, daysBetween, digestIsEmpty, digestWindow,
-  isOpen, isoInZone, lateness, renderDigest, statusLabel, subjectFor,
+  isMine, isOpen, isoInZone, lateness, renderDigest, statusLabel, subjectFor,
 } from './digest.js';
 
 const TODAY = '2026-12-07';
@@ -170,4 +170,47 @@ test('an empty digest still renders rather than throwing', () => {
   assert.match(text, /Nothing is due today/);
   assert.match(text, /Nothing is due tomorrow/);
   assert.match(text, /Nothing left over from last week/);
+});
+
+/* ── whose task is it ──────────────────────────────────────────────────── */
+
+const ME = 'me-uid';
+const THEM = 'them-uid';
+
+test('an UNASSIGNED task belongs to whoever created it', () => {
+  // The bug this was written for. Nobody assigns a task to themselves in a
+  // tool they mostly use alone, so most tasks here carry `assignedTo: []`.
+  // Requiring an assignee meant the commonest kind of task reached nobody —
+  // five of the eight open tasks in the window on the day it was found,
+  // including one due the next morning.
+  assert.equal(isMine(task({ assignedTo: [], userId: ME }), ME), true);
+  assert.equal(isMine(task({ userId: ME }), ME), true, 'the field may be absent entirely');
+  assert.equal(isMine(task({ assignedTo: [], userId: THEM }), ME), false,
+    "somebody else's note to self is not everyone's");
+});
+
+test('an assigned task belongs to the people it was given to', () => {
+  assert.equal(isMine(task({ assignedTo: [ME], userId: THEM }), ME), true);
+  assert.equal(isMine(task({ assignedTo: [THEM, ME] }), ME), true);
+  // Handing work over is what assigning MEANS — so it stops being the
+  // creator's the moment it is given to somebody else.
+  assert.equal(isMine(task({ assignedTo: [THEM], userId: ME }), ME), false);
+});
+
+test('a task given to a name that is not an account yet is not the creator’s', () => {
+  assert.equal(isMine(task({ assignedTo: [], assignedToExternal: ['Diana'], userId: ME }), ME), false);
+});
+
+test('the digest is built from the tasks that are mine', () => {
+  const mine = [
+    due(TODAY, { title: 'Set up FB ads', assignedTo: [], userId: ME }),
+    due('2026-12-08', { title: 'Given to me', assignedTo: [ME] }),
+  ];
+  const theirs = [
+    due(TODAY, { title: 'Their note to self', assignedTo: [], userId: THEM }),
+    due(TODAY, { title: 'Given to them', assignedTo: [THEM], userId: ME }),
+  ];
+  const d = buildDigest([...mine, ...theirs].filter((t) => isMine(t, ME)), { today: TODAY });
+  assert.deepEqual(d.dueToday.map((t) => t.title), ['Set up FB ads']);
+  assert.deepEqual(d.dueTomorrow.map((t) => t.title), ['Given to me']);
 });

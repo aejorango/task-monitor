@@ -77,7 +77,7 @@ test('the test send runs the real path and does not spend the day', () => {
   // A "test send" that took a different route would prove nothing about the
   // one that runs at 7am.
   assert.match(fn, /export async function sendOne\(/);
-  assert.match(fn, /sendOne\(db, transport\(\), user, tasks, nameOf, today, \{ force: true \}\)/);
+  assert.match(fn, /sendOne\(db, transport\(\), user, tasks, ctx, today, \{ force: true \}\)/);
   assert.match(fn, /if \(!force && !\(await claim\(/, 'a forced send neither takes nor releases the claim');
 });
 
@@ -96,4 +96,27 @@ test('Settings says how to stop it, and the email does too', () => {
   const digest = read('functions', 'src', 'digest.js');
   assert.match(digest, /Settings/);
   assert.match(digest, /Notifications turns them off/);
+});
+
+test('an unassigned task still belongs to somebody', () => {
+  // The rule was "assignedTo contains me", which in a tool people mostly use
+  // alone meant most tasks belonged to nobody and were never sent. `isMine`
+  // is the fix and the pure tests pin its behaviour; this pins that the
+  // SENDER actually asks it.
+  assert.match(fn, /import \{[^}]*\bisMine\b[^}]*\} from '\.\/src\/digest\.js'/);
+  assert.match(fn, /tasks\.filter\(\(t\) => isMine\(t, uid\) && canSee\(uid, t\)\)/);
+  assert.ok(!fn.includes("t.assignedTo.includes(uid)"), 'the old narrow rule is gone');
+});
+
+test('the Admin SDK has no rules, so membership is checked by hand', () => {
+  // Without this, somebody removed from a workspace keeps receiving its task
+  // titles by email every morning.
+  assert.match(fn, /wsMembers\.get\(task\?\.workspaceId\)\?\.has\(uid\)/);
+  assert.match(fn, /projMembers\.get\(task\.projectId\)\?\.has\(uid\)/,
+    'a shared project reaches members who are not in its workspace');
+  assert.match(fn, /isMine\(t, uid\) && canSee\(uid, t\)/, 'both, not either');
+});
+
+test('Settings describes the rule the sender actually applies', () => {
+  assert.match(settings, /anything you created that has not been handed to anyone/);
 });

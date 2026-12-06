@@ -26,7 +26,7 @@ import { onCall, HttpsError } from 'firebase-functions/v2/https';
 import { defineSecret } from 'firebase-functions/params';
 import { getFirestore, FieldValue } from 'firebase-admin/firestore';
 import nodemailer from 'nodemailer';
-import { buildDigest, digestIsEmpty, isoInZone, renderDigest, digestWindow } from './src/digest.js';
+import { buildDigest, digestIsEmpty, isMine, isoInZone, renderDigest, digestWindow } from './src/digest.js';
 
 const REGION = 'asia-southeast1';
 const ZONE = 'Asia/Manila';
@@ -87,16 +87,54 @@ async function tasksInWindow(db, today) {
   return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
 }
 
-async function projectNames(db) {
-  const snap = await db.collection('projects').get();
-  const byId = new Map();
-  snap.docs.forEach((d) => byId.set(d.id, d.data()?.name || null));
-  return (task) => (task?.projectId ? byId.get(task.projectId) || null : null);
+/**
+ * Project names, and who is allowed to be told about what.
+ *
+ * Both come from one pass over `workspaces` and `projects`, because the
+ * sender needs them for every recipient and they do not change inside a run.
+ *
+ * The visibility half is not decoration. This runs on the Admin SDK, which
+ * bypasses `firestore.rules` entirely — so the check a browser gets for free
+ * has to be made here by hand. Without it, somebody removed from a workspace
+ * would keep receiving its task titles by email every morning: the same
+ * "rules are not filters" trap, seen from the server's side.
+ */
+async function context(db) {
+  const [wsSnap, projSnap] = await Promise.all([
+    db.collection('workspaces').get(),
+    db.collection('projects').get(),
+  ]);
+
+  const wsMembers = new Map();
+  wsSnap.docs.forEach((d) => wsMembers.set(d.id, new Set(d.data()?.members || [])));
+
+  const projName = new Map();
+  const projMembers = new Map();
+  projSnap.docs.forEach((d) => {
+    const data = d.data() || {};
+    projName.set(d.id, data.name || null);
+    projMembers.set(d.id, new Set(data.members || []));
+  });
+
+  return {
+    nameOf: (task) => (task?.projectId ? projName.get(task.projectId) || null : null),
+    // A shared project reaches members who are not in its workspace, which is
+    // why the project ACL is a second way in rather than a narrowing.
+    canSee: (uid, task) =>
+      (wsMembers.get(task?.workspaceId)?.has(uid) ?? false)
+      || (task?.projectId ? (projMembers.get(task.projectId)?.has(uid) ?? false) : false),
+  };
 }
 
-/** This person's share of the window — the tasks assigned to them. */
-export function tasksFor(uid, tasks) {
-  return tasks.filter((t) => Array.isArray(t.assignedTo) && t.assignedTo.includes(uid));
+/**
+ * This person's share of the window.
+ *
+ * `isMine` decides whose a task is (assigned to them, or unassigned and
+ * theirs); `canSee` decides whether they are still allowed to hear about it.
+ * Both, not either.
+ */
+export function tasksFor(uid, tasks, canSee = () => true) {
+  return tasks.filter((t) => isMine(t, uid) && canSee(uid, t));
 }
 
 /* ── sending, at most once a day ───────────────────────────────────────── */
@@ -137,8 +175,8 @@ async function record(db, uid, today, patch) {
  * Exported so `sendDigestNow` runs exactly this path — a "test send" that
  * takes a different route proves nothing about the real one.
  */
-export async function sendOne(db, mailer, user, tasks, nameOf, today, { force = false } = {}) {
-  const digest = buildDigest(tasksFor(user.uid, tasks), { today });
+export async function sendOne(db, mailer, user, tasks, { nameOf, canSee }, today, { force = false } = {}) {
+  const digest = buildDigest(tasksFor(user.uid, tasks, canSee), { today });
   if (digestIsEmpty(digest)) return { uid: user.uid, skipped: 'nothing-due' };
 
   if (!force && !(await claim(db, user.uid, today))) {
@@ -187,14 +225,14 @@ export const dailyTaskDigest = onSchedule(
       return;
     }
 
-    const [tasks, nameOf] = await Promise.all([tasksInWindow(db, today), projectNames(db)]);
+    const [tasks, ctx] = await Promise.all([tasksInWindow(db, today), context(db)]);
     const mailer = transport();
 
     // In series. Twenty at once is twenty SMTP connections to one Gmail
     // account, which is how a sender gets rate-limited into a block.
     const results = [];
     for (const user of people) {
-      results.push(await sendOne(db, mailer, user, tasks, nameOf, today));
+      results.push(await sendOne(db, mailer, user, tasks, ctx, today));
     }
 
     const sent = results.filter((r) => r.sent).length;
@@ -230,8 +268,8 @@ export const sendDigestNow = onCall(
     }
 
     const today = isoInZone(new Date(), ZONE);
-    const [tasks, nameOf] = await Promise.all([tasksInWindow(db, today), projectNames(db)]);
-    const result = await sendOne(db, transport(), user, tasks, nameOf, today, { force: true });
+    const [tasks, ctx] = await Promise.all([tasksInWindow(db, today), context(db)]);
+    const result = await sendOne(db, transport(), user, tasks, ctx, today, { force: true });
 
     if (result.skipped === 'nothing-due') {
       return { sent: false, reason: 'Nothing is due today, tomorrow or left over from last week.' };
