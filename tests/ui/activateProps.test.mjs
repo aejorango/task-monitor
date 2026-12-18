@@ -191,8 +191,10 @@ test('every role="button" div goes through the helper', () => {
     'activateProps() supplies role, tabIndex, onClick and onKeyDown as one set');
 });
 
-test('the four Dashboard and editor rows use it', () => {
-  for (const [file, count] of [['DashboardView.jsx', 3], ['TaskEditor.jsx', 1], ['WorkPerformedView.jsx', 1]]) {
+test('the Dashboard and editor rows use it', () => {
+  // The Dashboard had three; its Main board (two of them) was removed on
+  // request, leaving the Recent activity row.
+  for (const [file, count] of [['DashboardView.jsx', 1], ['TaskEditor.jsx', 1], ['WorkPerformedView.jsx', 1]]) {
     const src = fs.readFileSync(path.join(componentsDir, file), 'utf8');
     const uses = (src.match(/\{\.\.\.activateProps\(/g) || []).length;
     assert.equal(uses, count, `${file} should spread it ${count} time(s)`);
@@ -207,10 +209,10 @@ test('an icon-only row is given a name, a readable one is not', () => {
   assert.ok(!shell.includes('saved-view-delete'), 'the chrome no longer lists saved views');
 
   const dash = fs.readFileSync(path.join(componentsDir, 'DashboardView.jsx'), 'utf8');
-  // The row opens the EDITOR now, not the read-only activity list — one click,
-  // one destination. Still no explicit label: the row's own text is the name.
-  assert.match(dash, /activateProps\(\(\) => setEditingTask\(task\)\)/,
-    'the queue row reads as a sentence already — a label would be noise');
+  // A recent-activity row opens its task's EDITOR — one click, one
+  // destination. No explicit label: the row's own text is the name.
+  assert.match(dash, /activateProps\(\(\) => openTaskOfActivity\(a\)\)\s*\}/,
+    'the row reads as a sentence already — a label would be noise');
 });
 
 test('the confirm behind the saved-view delete is written once', () => {

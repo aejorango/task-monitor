@@ -25,9 +25,9 @@ test('the expanded card is two rows, as the mockup draws it', () => {
 });
 
 test('the mockup\'s metrics survive', () => {
-  assert.match(rule('.minute-card'), /border-radius: 20px/);
+  assert.match(rule('.minute-card'), /border-radius: 8px/);
   assert.match(rule('.minute-card-head'), /padding: 18px 22px/);
-  assert.match(rule('.minute-card-head'), /border-left: 4px solid var\(--minute-accent/);
+  assert.doesNotMatch(rule('.minute-card-head'), /--minute-accent/, 'the project is not painted down the card edge');
   assert.match(rule('.minute-card-title'), /font-size: 17px/);
   assert.match(rule('.minute-action'), /padding: 10px 14px/);
   assert.match(rule('.minute-sq'), /width: 26px/);
@@ -35,9 +35,12 @@ test('the mockup\'s metrics survive', () => {
   assert.match(rule('.minutes-nav-link'), /padding: 9px 12px/);
 });
 
-test('the selected project stays navy in dark mode', () => {
-  // --c-text inverts to near-white in dark mode; the chrome navy does not.
-  assert.match(rule('.minutes-nav-link.active,\n.minutes-nav-link.active:hover'), /var\(--c-te-nav\)/);
+test('the selected project is the selection tint, readable in both themes', () => {
+  // The professional design selects with a pale accent tint and ink text,
+  // not an inverted navy row — both tokens have dark values.
+  const r = rule('.minutes-nav-link.active,\n.minutes-nav-link.active:hover');
+  assert.match(r, /background: var\(--c-accent-soft\)/);
+  assert.match(r, /color: var\(--c-text\)/);
 });
 
 test('every Attendees / Notes / Decisions column is drawn, empty or not', () => {

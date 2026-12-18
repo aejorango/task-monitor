@@ -215,11 +215,11 @@ test('moving the week does not move any task', async () => {
 
 /* ── the page uses the hook rather than a copy of it ───────────────────── */
 
-test('the page does not keep its own drop handler', async () => {
+test('the Dashboard\'s week panel does not keep its own drop handler', async () => {
   const fs = await import('node:fs');
   const path = await import('node:path');
   const src = fs.readFileSync(path.resolve(
-    import.meta.dirname, '..', '..', 'src', 'components', 'MyWeekView.jsx'), 'utf8');
+    import.meta.dirname, '..', '..', 'src', 'components', 'WeekPanel.jsx'), 'utf8');
   assert.match(src, /useMyWeek\(\{ tasks, userId, workspaces, weekStart: settings\.weekStart, toast \}\)/);
   assert.doesNotMatch(src, /await updateTask\(/,
     'the write belongs in the hook, which a test can hand a recorder');

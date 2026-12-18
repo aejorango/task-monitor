@@ -129,11 +129,17 @@ test('the Timeline is one row per PROJECT, and is registered like any page', asy
 
 /* ── the editor ─────────────────────────────────────────────────────────── */
 
-test('the editor leads with the mockup’s colour tile, not a dot', () => {
+test('the editor leads with the name, and the tabs sit right under it', () => {
   const view = read('src', 'components', 'ProjectsView.jsx');
-  assert.match(view, /className="pe-icon"/);
-  assert.doesNotMatch(view, /className="pe-name-dot"/,
-    'the PROJECT editor leads with the tile now');
+  // The 44px tile, the "Edit project" line and the pills were removed on
+  // request; the name is the heading and the tabs are in the header below it.
+  assert.doesNotMatch(view, /className="pe-icon"/);
+  assert.doesNotMatch(view, /className="pe-mode"/);
+  assert.doesNotMatch(view, /className="pe-pills"/);
+  const head = view.slice(view.indexOf('<header className="pe-hero">'), view.indexOf('</header>', view.indexOf('<header className="pe-hero">')));
+  assert.ok(head.indexOf('pe-name-input') > 0 && head.indexOf('pe-name-input') < head.indexOf('role="tablist"'),
+    'the tab strip is in the header, directly under the project name');
+  assert.doesNotMatch(view, /className="pe-name-dot"/);
   // The TASK editor used to share this hero and keep the dot. T-0160 ported it
   // to the Board Explorer's own modal, which leads with the mockup's square
   // kind chip instead — so the dot is gone from there, and the rule below is
@@ -142,9 +148,17 @@ test('the editor leads with the mockup’s colour tile, not a dot', () => {
   assert.doesNotMatch(read('src', 'components', 'TaskEditor.jsx'), /className="pe-name-dot"/,
     'the ported task editor leads with .te-kind, not the old hero dot');
   assert.match(read('src', 'components', 'TaskEditor.jsx'), /className="te-kind"/);
-  assert.match(css, /\.pe-name-dot \{ width: 14px/);
-  assert.match(css, /\.pe-icon \{[\s\S]*?width: 44px; height: 44px/);
-  assert.match(css, /\.pe-icon \{[\s\S]*?border-radius: 13px/);
+  assert.doesNotMatch(css, /\.pe-icon \{/);
+});
+
+test('a fact is plain text; only a field you can change is outlined', () => {
+  const view = read('src', 'components', 'ProjectsView.jsx');
+  // Workspace, status, dates, hours, tasks: worked out by the app, so no box.
+  assert.match(css, /\.pe-fld \{[^}]*background: none;[^}]*border: 0;/);
+  assert.match(css, /\.pe-main :is\(\.input, \.select, \.textarea\)[^{]*\{ border-color: var\(--c-input-border\); \}/);
+  ['Workspace', 'Status', 'Plan start', 'Plan end', 'Logged hours', 'Tasks', 'Last edited'].forEach((l) => {
+    assert.match(view, new RegExp(`<span className="pe-lbl">${l}</span>\\s*<div className=\\{?[\`"]pe-fld`), `${l} is a fact`);
+  });
 });
 
 test('Pace puts the work done and the schedule gone on ONE track', () => {
@@ -166,9 +180,26 @@ test('text on a tinted KPI card is the ink token, never the fill', () => {
   assert.match(css, /\.pe-tone-amber \{[^}]*--pe-fg: var\(--c-accent-ink\)/);
 });
 
-/* ── the Kanban's breathing room ────────────────────────────────────────── */
+test('the project editor is tabs, not one long scroll, and carries no counter cards', () => {
+  const view = read('src', 'components', 'ProjectsView.jsx');
+  assert.match(view, /role="tablist" aria-label="Project sections"/);
+  ['overview', 'details', 'goal', 'people', 'board', 'knowledge'].forEach((key) => {
+    assert.match(view, new RegExp(`peTab === '${key}' && \\(<>`), `the ${key} tab renders its sections`);
+  });
+  assert.match(view, /isNew \? \[\] : \[\{ key: 'people'/, 'people & sharing needs a saved project');
+  assert.doesNotMatch(view, /pe-kpi|pe-sstat|pe-side-stats|pe-side-count/, 'the counter boxes are gone');
+});
 
-test('the Kanban column headers are separated from the first band', () => {
-  assert.match(css, /\.bx-cols \+ \.bx-band \{ margin-top: 20px; \}/,
-    'without the break the header row and the first band read as one block');
+
+test('an archived project can be made active again: the button says the other state', () => {
+  // On request: Archive had no way back. The editor's footer shows Archive on
+  // an active project and Active on an archived one, each with an Undo.
+  const projectsView = read('src', 'components', 'ProjectsView.jsx');
+  const fb = read('src', 'services', 'firebase.js');
+  assert.match(fb, /export async function unarchiveProject\(projectId\) \{\s*return await updateProject\(projectId, \{ archived: false \}\);/);
+  assert.match(projectsView, /\{project\.archived \? \(\s*<button[^>]*onClick=\{activate\}[\s\S]*?>Active<\/button>\s*\) : \(\s*<button[^>]*onClick=\{archive\}[\s\S]*?>Archive<\/button>/);
+  assert.match(projectsView, /await unarchiveProject\(project\.id\);\s*toast\.success\([^)]*\{ undo: \(\) => archiveProject\(project\.id\) \}/);
+  assert.match(projectsView, /await archiveProject\(project\.id\);\s*toast\.success\([^)]*\{ undo: \(\) => unarchiveProject\(project\.id\) \}/);
+  // The harness store answers it too, or the dev page would throw on click.
+  assert.match(read('dev', 'mobileStore.js'), /async unarchiveProject\(id\)/);
 });

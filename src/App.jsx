@@ -31,7 +31,6 @@ const TableView         = lazy(() => import('./components/TableView'));
 const TrashView         = lazy(() => import('./components/TrashView'));
 const TimesheetView     = lazy(() => import('./components/TimesheetView'));
 const WorkloadView      = lazy(() => import('./components/WorkloadView'));
-const MyWeekView        = lazy(() => import('./components/MyWeekView'));
 const SharedViewPage    = lazy(() => import('./components/SharedViewPage'));
 const GanttView         = lazy(() => import('./components/GanttView'));
 const CalendarView      = lazy(() => import('./components/CalendarView'));
@@ -240,7 +239,6 @@ function ApprovedApp({ userId, ready, route, navigate, profile }) {
         {route.view === 'swimlane'  && <SwimlaneView projectFilter={route.projectFilter} route={route} />}
         {/* No projectFilter: My Week spans every workspace on purpose, so a
             one-project filter would be the opposite of what it is for. */}
-        {route.view === 'my-week'   && <MyWeekView />}
         {/* No projectFilter: the point is every project at once (T-0142). */}
         {route.view === 'goals'     && <GoalsView />}
         {route.view === 'messages'  && <MessagesView />}

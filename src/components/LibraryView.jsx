@@ -133,8 +133,8 @@ export default function LibraryView({ navigate }) {
         {standing.length} standing · {views.length} saved by you
       </PageSubtitle>
       <PageActions>
-        <button className="cmd cmd-primary" onClick={() => navigate?.({ view: 'tasks-table' })}>
-          <span className="cmd-icon"><Icon name="plus" size={14} /></span>Build a report
+        <button className="cmd cmd-primary" onClick={() => navigate?.({ view: 'tasks-table' })} aria-label="Build a report" title="Build a report">
+          <span className="cmd-icon"><Icon name="plus" size={14} /></span>New
         </button>
       </PageActions>
 

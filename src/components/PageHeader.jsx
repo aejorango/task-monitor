@@ -2,7 +2,7 @@
 //
 // Three bands, straight from the Explorer mockups:
 //   1. a navy breadcrumb strip — Workspaces › <workspace> › <page>
-//   2. a white title block — icon tile, page name, one subtitle line, commands
+//   2. a white title block — icon tile, page name, an ⓘ, commands
 //   3. a tab strip — the other pages in this page's hub
 //
 // The shell draws all three, because all three are derivable from the route:
@@ -21,6 +21,7 @@
 import { useLayoutEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import Icon from './Icon';
+import InfoTip from './InfoTip';
 import { tabsForView, hubForView } from '../services/views';
 
 const SUBTITLE_SLOT = 'chrome-subtitle';
@@ -49,7 +50,13 @@ function HeaderSlot({ id, className, children }) {
   return <div className={className}>{children}</div>;
 }
 
-/** One short line under the page title: "4 active · 1 archived". */
+/**
+ * What a page wants to say about itself: "4 active · 1 archived", which tag
+ * it is filtered to, and the way to clear it. It is NOT printed under the
+ * title any more (/blueinnov-professional-design: no statistic line under a
+ * page title) — it lives in the ⓘ beside the title, which hides itself when
+ * a page has nothing to say. The prop name is kept, so no page had to change.
+ */
 export function PageSubtitle({ children }) {
   return <HeaderSlot id={SUBTITLE_SLOT} className="chrome-sub is-loose">{children}</HeaderSlot>;
 }
@@ -126,7 +133,9 @@ export default function PageHeader({
           </div>
           <div className="chrome-text">
             <h1 className="chrome-title">{title}</h1>
-            <div className="chrome-sub" id={SUBTITLE_SLOT} />
+            <InfoTip label={`About ${here}`} className="chrome-info">
+              <span className="chrome-sub" id={SUBTITLE_SLOT} />
+            </InfoTip>
           </div>
           {/* Two groups on the right: the tools that follow you from page to
               page, then the page's own commands. */}

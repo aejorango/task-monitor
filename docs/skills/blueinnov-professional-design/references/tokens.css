@@ -1,0 +1,141 @@
+/* Blue Innovation — professional design tokens (light + dark).
+   Paste into a stylesheet and map the app's own variables onto these.
+   Neutral by default; --bi-emphasis is the ONE strong colour. */
+
+:root {
+  color-scheme: light;
+
+  /* surfaces */
+  --bi-canvas:        #f5f5f5;
+  --bi-pane:          #ffffff;
+  --bi-subtle:        #f5f5f5;
+  --bi-selected:      #e8eef7;
+  --bi-divider:       rgba(0, 0, 0, 0.07);   /* 6–8%: only when space can't do it */
+  --bi-hairline:      #e0e0e0;               /* floating surfaces: popovers, menus, dialogs */
+  --bi-control:       #8a8a8a;               /* inputs: 3.45:1 on white — must stay >= 3:1 */
+
+  /* text */
+  --bi-text:          #242424;
+  --bi-text-2:        #616161;
+  --bi-text-3:        #8a8a8a;
+
+  /* the one emphasis colour — Blue Innovation deep blue */
+  --bi-emphasis:       #0f4c8a;
+  --bi-emphasis-hover: #0b3d70;
+  --bi-on-emphasis:    #ffffff;
+
+  /* meaning */
+  --bi-danger:   #c4314b;  --bi-danger-tint:  #fdf3f4;
+  --bi-warning:  #8a5a00;  --bi-warning-tint: #fff9f0;
+  --bi-success:  #107c41;  --bi-success-tint: #f1faf1;
+
+  /* type */
+  --bi-font: "Segoe UI", -apple-system, BlinkMacSystemFont, system-ui, Roboto, sans-serif;
+  --bi-fs-title: 20px;   /* 600 */
+  --bi-fs-h:     16px;   /* 600 */
+  --bi-fs-body:  14px;   /* 400 */
+  --bi-fs-small: 13px;
+  --bi-fs-meta:  12px;
+
+  /* shape */
+  --bi-r-control: 4px;
+  --bi-r-pane:    8px;
+  --bi-h-control: 32px;
+  --bi-gap:       16px;   /* inside a group */
+  --bi-gap-group: 24px;   /* between groups — the gap IS the divider */
+  --bi-shadow:    0 1px 2px rgba(0, 0, 0, 0.06);
+  --bi-shadow-pop: 0 8px 16px rgba(0, 0, 0, 0.14), 0 0 2px rgba(0, 0, 0, 0.12);
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bi-canvas:   #1f1f1f;
+  --bi-pane:     #292929;
+  --bi-subtle:   #333333;
+  --bi-selected: #2b3a4f;
+  --bi-divider:  rgba(255, 255, 255, 0.08);
+  --bi-hairline: #3d3d3d;
+  --bi-control:  #7a7a7a;   /* 3.39:1 on the #292929 pane */
+  --bi-text:     #f0f0f0;
+  --bi-text-2:   #c4c4c4;
+  --bi-text-3:   #9e9e9e;
+  --bi-emphasis:       #4f8fd6;
+  --bi-emphasis-hover: #6aa3e0;
+  --bi-on-emphasis:    #0b0b0b;
+  --bi-danger:  #e37d80;  --bi-danger-tint:  #3b2326;
+  --bi-warning: #e0b45c;  --bi-warning-tint: #3a3020;
+  --bi-success: #5fb87a;  --bi-success-tint: #20321f;
+  --bi-shadow:  none;
+}
+
+/* reference components */
+.bi-btn {
+  height: var(--bi-h-control); padding: 0 12px; border-radius: var(--bi-r-control);
+  font: 400 var(--bi-fs-body)/1 var(--bi-font); color: var(--bi-text-2);
+  background: transparent; border: 1px solid transparent; cursor: pointer;
+  display: inline-flex; align-items: center; gap: 6px;
+}
+.bi-btn:hover { background: var(--bi-subtle); color: var(--bi-text); }
+.bi-btn-primary { background: var(--bi-emphasis); color: var(--bi-on-emphasis); font-weight: 600; }
+.bi-btn-primary:hover { background: var(--bi-emphasis-hover); color: var(--bi-on-emphasis); }
+.bi-tab { font-size: var(--bi-fs-body); color: var(--bi-text-2); padding: 8px 2px; border-bottom: 2px solid transparent; }
+.bi-tab.is-on { color: var(--bi-text); font-weight: 600; border-bottom-color: var(--bi-emphasis); }
+.bi-status { display: inline-flex; align-items: center; gap: 6px; font-size: var(--bi-fs-meta); color: var(--bi-text-2); }
+.bi-status::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--dot, var(--bi-text-3)); }  /* set --dot to the status colour */
+
+/* ── Info icon (ⓘ) + popover ─────────────────────────────────────────── */
+.bi-info { position: relative; display: inline-flex; vertical-align: middle; }
+.bi-info-btn {
+  width: 18px; height: 18px; padding: 0; border: 0; border-radius: 50%;
+  background: transparent; color: var(--bi-text-3); cursor: help;
+  display: inline-grid; place-items: center;
+}
+.bi-info-btn:hover, .bi-info-btn[aria-expanded="true"] { color: var(--bi-emphasis); }
+.bi-info-pop {
+  position: absolute; top: calc(100% + 6px); left: 50%; transform: translateX(-50%);
+  z-index: 50; width: max-content; max-width: 280px;
+  background: var(--bi-pane); color: var(--bi-text); border: 1px solid var(--bi-hairline);
+  border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,.12);
+  padding: 10px 12px; font-size: 13px; font-weight: 400; line-height: 1.45; text-align: left;
+}
+
+/* ── Command groups ──────────────────────────────────────────────────── */
+.bi-cmds { display: flex; align-items: center; gap: 4px; }
+.bi-cmd-sep { width: 1px; height: 20px; background: var(--bi-divider); margin: 0 8px; }
+
+/* ── Scrolling tile row ──────────────────────────────────────────────── */
+.bi-tile-row {
+  display: grid; grid-auto-flow: column; grid-auto-columns: minmax(200px, 1fr);
+  gap: 12px; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: thin;
+}
+.bi-tile-row > * { scroll-snap-align: start; }
+
+/* ── Space before lines (rule 11) ─────────────────────────────────────── */
+
+/* A pane stands off the canvas by its background — no border. */
+.bi-pane { background: var(--bi-pane); border-radius: var(--bi-r-pane); padding: 16px; }
+.bi-stack { display: grid; gap: var(--bi-gap-group); }        /* groups: space, not lines */
+
+/* A list: dividers faint, INSET to the text column, none after the last row.
+   Set --bi-inset to icon width + gap (e.g. 24px avatar + 12px = 36px). */
+.bi-list > .bi-row { position: relative; display: flex; align-items: center; gap: 12px; padding: 8px 12px; }
+.bi-list > .bi-row + .bi-row::before {
+  content: ""; position: absolute; top: 0; right: 12px;
+  left: calc(12px + var(--bi-inset, 0px)); border-top: 1px solid var(--bi-divider);
+}
+.bi-row.is-selected { background: var(--bi-selected); }
+
+/* A data table: horizontal lines only, no vertical rules, no outer box. */
+.bi-table { width: 100%; border-collapse: collapse; font-size: var(--bi-fs-small); }
+.bi-table th { font-weight: 600; color: var(--bi-text-2); text-align: left; padding: 8px 12px; border: 0; }
+.bi-table td { padding: 8px 12px; border: 0; border-top: 1px solid var(--bi-divider); }
+
+/* Borders are for state, and inputs keep theirs at >= 3:1. */
+.bi-input {
+  height: var(--bi-h-control); padding: 0 10px; border-radius: var(--bi-r-control);
+  border: 1px solid var(--bi-control); background: var(--bi-pane);
+  color: var(--bi-text); font: inherit; font-size: var(--bi-fs-body);
+}
+.bi-input:focus { outline: none; border-color: var(--bi-emphasis); box-shadow: inset 0 -2px 0 var(--bi-emphasis); }
+.bi-input[aria-invalid="true"] { border-color: var(--bi-danger); }
+:focus-visible { outline: 2px solid var(--bi-emphasis); outline-offset: 2px; }

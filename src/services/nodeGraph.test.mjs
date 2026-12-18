@@ -3,9 +3,18 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   wrapLabel, edgesOf, buildGraph, rankNodes, layoutSwimlanes, neighbourhood, groupsOf,
-  sequenceEdges, connectionUpdate, disconnectUpdates,
-  LABEL_CHARS, LABEL_LINES, NODE_W,
+  sequenceEdges, connectionUpdate, disconnectUpdates, nodeHeight, nextTaskDraft, nextTasks,
+  LABEL_CHARS, LABEL_LINES, NODE_W, LINE_H, LABEL_BASELINE,
 } from './nodeGraph.js';
+
+test('a node is the size of its title: tight padding, 12px lines (on request)', () => {
+  assert.equal(LINE_H, 15);
+  assert.equal(nodeHeight(1), 34, 'one line: about 11px of space above and below');
+  assert.equal(nodeHeight(3), 64);
+  assert.ok(LABEL_BASELINE < nodeHeight(1) - 9, 'the first line sits inside the node');
+  // ~6.3px a character at 12px semibold: the widest line still clears both edges.
+  assert.ok(LABEL_CHARS * 6.3 <= NODE_W - 24);
+});
 
 const T = (id, o = {}) => ({ id, title: `Task ${id}`, status: 'todo', dependsOn: [], links: [], ...o });
 const byId = (list) => Object.fromEntries(list.map((t) => [t.id, t]));
@@ -242,4 +251,35 @@ test('removing a line removes every statement behind it, and says how to undo', 
   const rel = disconnectUpdates({ from: 'a', to: 'c', kind: 'related' }, ids);
   assert.equal(rel.length, 2, 'said from both ends, removed from both');
   assert.deepEqual(disconnectUpdates({ from: 'a', to: 'b', kind: 'sequence' }, ids), [], 'an inferred line is not stored');
+});
+
+test('the + adds a task in the same project, phase and lane, waiting on the one it came from', () => {
+  const from = { id: 'a', workspaceId: 'w', projectId: 'p', phaseId: 'ph', assignedTo: ['mia', 'ace'], assignedToExternal: ['Dan'] };
+  assert.deepEqual(nextTaskDraft(from, '  Book the venue '), {
+    title: 'Book the venue', workspaceId: 'w', projectId: 'p', phaseId: 'ph',
+    assignedTo: ['mia'], assignedToExternal: [], dependsOn: ['a'],
+  });
+  // No member: the first outside name is the lane, as `laneOf` reads it.
+  const ext = nextTaskDraft({ id: 'b', workspaceId: 'w', assignedToExternal: ['Dan'] }, 'X');
+  assert.deepEqual([ext.assignedTo, ext.assignedToExternal, ext.projectId, ext.phaseId], [[], ['Dan'], null, null]);
+  // Nobody: Unassigned, like the task it came from.
+  const none = nextTaskDraft({ id: 'c' }, 'Y', 'fallback-ws');
+  assert.deepEqual([none.assignedTo, none.assignedToExternal, none.workspaceId], [[], [], 'fallback-ws']);
+});
+
+test('the next step after a task is what it comes before on the Swimlane, open work first', () => {
+  const tasks = [
+    { id: 'a', title: 'Design' },
+    { id: 'b', title: 'Build', dependsOn: ['a'], plan: { endDate: '2026-12-20' } },
+    { id: 'c', title: 'Announce', links: [], plan: { startDate: '2026-12-18' } },
+    { id: 'd', title: 'Old review', dependsOn: ['a'], status: 'done' },
+    { id: 'e', title: 'Gone', dependsOn: ['a'], deleted: true },
+    { id: 'f', title: 'Just related', links: [{ type: 'related-to', targetId: 'a' }] },
+  ];
+  tasks[0].links = [{ type: 'blocks', targetId: 'c' }, { type: 'blocks', targetId: 'b' }];
+  const n = nextTasks('a', tasks);
+  assert.deepEqual(n.open.map((t) => t.id), ['c', 'b'], 'by planned date; stated both ways counts once');
+  assert.equal(n.done, 1, 'a finished successor is counted, not named');
+  assert.deepEqual(nextTasks('b', tasks), { open: [], done: 0 }, 'nothing after it');
+  assert.deepEqual(nextTasks('nope', tasks), { open: [], done: 0 });
 });

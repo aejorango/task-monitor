@@ -50,9 +50,12 @@ export function deliverableProjectIds(d) {
  */
 export function deliverableProgress(deliverable, projectStats = {}) {
   const ids = deliverableProjectIds(deliverable).filter((id) => projectStats[id]);
-  if (ids.length === 0) return { pct: null, projects: [], tone: 'navy' };
+  if (ids.length === 0) return { pct: null, hours: null, projects: [], tone: 'navy' };
   const pct = Math.round(ids.reduce((n, id) => n + (projectStats[id].pct || 0), 0) / ids.length);
-  return { pct, projects: ids.map((id) => projectStats[id]), tone: toneOf(pct) };
+  // Hours logged on this deliverable's own projects (on request) — null, not
+  // 0, when it links none, for the same reason the percentage is.
+  const hours = Math.round(ids.reduce((n, id) => n + (Number(projectStats[id].hours) || 0), 0) * 10) / 10;
+  return { pct, hours, projects: ids.map((id) => projectStats[id]), tone: toneOf(pct) };
 }
 
 /**
@@ -84,6 +87,14 @@ export function goalProgress(goal, projectStats = {}) {
     }
   }
 
+  // Hours logged on the goal's projects (on request): each linked project once,
+  // however many deliverables point at it, from the tasks' own
+  // `totalHoursLogged` counters. Null when nothing is linked — "0h" would say
+  // somebody looked and nobody worked, which is not the same thing.
+  const hours = projects.length
+    ? Math.round(projects.reduce((n, p) => n + (Number(p.hours) || 0), 0) * 10) / 10
+    : null;
+
   // The goal's own deadline is the last date anything in it is due by.
   const dates = deliverables.map((d) => d.targetDate).filter(Boolean).sort();
   const due = dates.length ? dates[dates.length - 1] : null;
@@ -93,6 +104,7 @@ export function goalProgress(goal, projectStats = {}) {
     tone: toneOf(pct),
     deliverables,
     projects,
+    hours,
     due,
     measured: measured.length,
     unmeasured: deliverables.length - measured.length,

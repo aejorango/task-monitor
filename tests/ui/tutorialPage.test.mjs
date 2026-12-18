@@ -44,9 +44,10 @@ test('the Settings panel it replaced is deleted, not orphaned', () => {
   assert.ok(!/tutorial:\s+\['tutorial'\]/.test(settings), 'the Settings section entry is gone too');
 });
 
-test('the tutorial is a Dashboard page now, owned by exactly one hub', async () => {
+test('the tutorial is a Settings tab now, owned by exactly one hub', async () => {
+  // Moved from the Dashboard to Settings on request, beside Guide.
   const { HUBS, hubForView, VIEW_REGISTRY } = await import('../../src/services/views.js');
-  assert.equal(hubForView('tutorial')?.id, 'dashboard');
+  assert.equal(hubForView('tutorial')?.id, 'settings');
   const owners = HUBS.filter((h) => h.tabs.some((t) => t.view === 'tutorial'));
   assert.equal(owners.length, 1, 'two hubs claiming it makes the rail highlight ambiguous');
   assert.ok(VIEW_REGISTRY.some((v) => v.id === 'tutorial'));
@@ -73,17 +74,16 @@ const METRICS = [
   ['.tv-bar', /height: 6px/],
   ['.tv-bar', /margin: 0 6px 12px/],
   ['.tv-lesson', /padding: 9px 10px/],
-  ['.tv-lesson', /border-radius: 11px/],
+  ['.tv-lesson', /border-radius: 4px/],
   ['.tv-dot', /width: 20px/],
   ['.tv-lesson-title', /font-size: 12\.5px/],
   ['.tv-lesson-meta', /font-size: 10px/],
-  // the navy head: 18×22 padding, a 190px glow at -40/-70, a 19px display line
+  // the head: 18×22 padding, a 19px line; no glow (professional design)
   ['.tv-head', /padding: 18px 22px/],
-  ['.tv-head-glow', /width: 190px/],
-  ['.tv-head-glow', /top: -70px/],
+  ['.tv-head-glow', /display: none/],
   ['.tv-head-n', /font-size: 11px/],
   ['.tv-head-title', /font-size: 19px/],
-  ['.tv-head-title', /letter-spacing: -0\.015em/],
+  ['.tv-head-title', /letter-spacing: 0/],
   ['.tv-head-meta', /font-size: 11\.5px/],
   // the spine: a 22px numeral, a 2px line, 13px step text
   ['.tv-body', /padding: 18px 22px/],
@@ -97,10 +97,10 @@ const METRICS = [
   ['.tv-step-where', /font-size: 10px/],
   // try it here
   ['.tv-try', /padding: 16px 18px/],
-  ['.tv-try-bed', /border-radius: 13px/],
+  ['.tv-try-bed', /border-radius: 8px/],
   ['.tv-try-bed', /padding: 14px/],
   ['.tv-try-icon', /width: 16px/],
-  ['.tv-field-val', /border-radius: 9px/],
+  ['.tv-field-val', /border-radius: 4px/],
   ['.tv-field-val', /padding: 9px 11px/],
   ['.tv-field-lbl', /font-size: 9\.5px/],
 ];
@@ -214,12 +214,14 @@ test('every selector the tour aims at is rendered somewhere', () => {
 
 /* ── 5. the things the harness has actually caught ─────────────────────── */
 
-test('the selected lesson is a CONSTANT navy, not var(--c-text)', () => {
+test('the selected lesson is the selection tint, not an inverted row', () => {
+  // It was a constant navy with white text. The professional design selects
+  // with the pale accent tint and keeps ink text, so nothing inside it has
+  // to be recoloured — and both tokens have dark values.
   const rule = css.match(/^\.tv-lesson\.is-sel \{[^}]*\}/m)[0];
-  assert.match(rule, /background: var\(--c-hero-from\)/,
-    'var(--c-text) inverts to near-white in dark mode and the row\'s white title, '
-    + 'white dot and rgba(255,255,255,.78) meta line all vanish onto it');
-  assert.doesNotMatch(rule, /var\(--c-text\)/);
+  assert.match(rule, /background: var\(--c-accent-soft\)/);
+  assert.doesNotMatch(rule, /background: var\(--c-text\)/,
+    'var(--c-text) inverts to near-white in dark mode');
 });
 
 test('no grid track can push a scrollbar onto a phone', () => {

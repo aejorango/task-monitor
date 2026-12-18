@@ -21,6 +21,7 @@ import { useGoals, useAllWorkspaceProjects, useAllWorkspaceTasks, useAuth } from
 import { useActiveWorkspaceId, useWorkspaces } from '../hooks/useWorkspace';
 import { addGoal, updateGoal, softDeleteGoal, archiveGoal, uid } from '../services/firebase';
 import WbsModal from './WbsModal';
+import { ProjectEditor } from './ProjectsView';
 import { friendlyError } from '../services/access';
 import ExportButton from './ExportButton';
 import { buildGoalsDocument } from '../services/exporters';
@@ -30,18 +31,23 @@ import { useDialog } from './Dialog';
 import { useModalDialog } from '../hooks/useModalDialog';
 import { PageActions, PageSubtitle } from './PageHeader';
 import Avatar from './Avatar';
-import { atRiskCount, goalProgress, deliverableProjectIds, taskPct } from '../services/goalProgress';
+import { atRiskCount, goalProgress, deliverableProjectIds, taskPct, toneOf } from '../services/goalProgress';
 
-const BANNER_COLORS = ['#1e2a52', '#0f3d3e', '#3b2a5a', '#5a2a3b', '#1f3a5f', '#2d2d44', '#14532d', '#7c2d12'];
-const BG_COLORS = ['#1e2a52', '#0f3d3e', '#3b2a5a', '#5a2a3b', '#1f3a5f', '#2d2d44', '#14532d', '#7c2d12', '#0b1220', '#3f2d12', '#4a1d3d', '#1a3a34'];
+// Banner colour and card background were removed from the editor on request
+// — the goal card has drawn neither since T-0154. A goal that has them keeps
+// them; a new one gets this default, which the save path expects.
+const DEFAULT_GOAL_COLOR = '#1e2a52';
+
+// "12.5h", "3h" — one decimal only when there is one to show.
+const fmtHours = (h) => `${Math.round((Number(h) || 0) * 10) / 10}h`;
 
 const emptyGoal = () => ({
   code: '',
   title: '',
   initiative: '',
   kpi: '',
-  color: BANNER_COLORS[0],
-  bgColor: BANNER_COLORS[0],
+  color: DEFAULT_GOAL_COLOR,
+  bgColor: DEFAULT_GOAL_COLOR,
   changeAgenda: [{ id: uid(), from: '', to: '' }],
   deliverables: [{ id: uid(), text: '', targetDate: '', status: '', projectIds: [] }],
 });
@@ -64,6 +70,10 @@ export default function GoalsView() {
     setEditing('new');
   }, []));
   const [wbsProjectId, setWbsProjectId] = useState(null); // project to show WBS for
+  // A project clicked under an opened key result: its editor opens over the
+  // page (on request), in that project's own workspace.
+  const [openProjectId, setOpenProjectId] = useState(null);
+  const { userId } = useAuth();
 
   const projectById = useMemo(() => {
     const m = {};
@@ -93,8 +103,10 @@ export default function GoalsView() {
     projects.forEach((p) => {
       const pts = tasks.filter((t) => t.projectId === p.id);
       const pct = pts.length ? Math.round(pts.reduce((s, t) => s + taskPct(t), 0) / pts.length) : 0;
+      // Hours from each task's denormalized counter — no activity reads.
+      const hours = pts.reduce((s, t) => s + (Number(t.totalHoursLogged) || 0), 0);
       m[p.id] = {
-        id: p.id, name: p.name, color: p.color, pct, taskCount: pts.length,
+        id: p.id, name: p.name, color: p.color, pct, hours, taskCount: pts.length,
         workspaceId: p.workspaceId, workspaceName: wsNameById[p.workspaceId] || 'Workspace',
       };
     });
@@ -124,6 +136,10 @@ export default function GoalsView() {
         {atRisk > 0 && <> · {atRisk} at risk</>}
       </PageSubtitle>
       <PageActions>
+<button className="cmd cmd-primary" onClick={() => setEditing('new')} aria-label="New goal" title="New goal">
+          <span className="cmd-icon">+</span>New
+        </button>
+        <span className="cmd-sep" aria-hidden="true" />
         <ExportButton
           build={() => buildGoalsDocument(goals, { projectStats, deliverableProjectIds })}
           baseName="goals"
@@ -131,9 +147,6 @@ export default function GoalsView() {
           className="cmd"
           title="Save these goals as a PDF, Word document or web page"
         />
-        <button className="cmd cmd-primary" onClick={() => setEditing('new')}>
-          <span className="cmd-icon">+</span>New goal
-        </button>
       </PageActions>
 
       {loading ? (
@@ -142,7 +155,7 @@ export default function GoalsView() {
         <div className="empty-state">
           <div className="empty-state-icon"><GoalIcon name="target" size={40} /></div>
           <p>No goals yet.</p>
-          <p className="small">Click <strong>+ New goal</strong> to build your first strategic-plan card.</p>
+          <p className="small">Click <strong>New</strong> to build your first strategic-plan card.</p>
         </div>
       ) : (
         <div className="gl-grid">
@@ -154,6 +167,7 @@ export default function GoalsView() {
               memberProfiles={memberProfiles}
               onEdit={() => setEditing(g)}
               onOpenWbs={setWbsProjectId}
+              onOpenProject={setOpenProjectId}
             />
           ))}
         </div>
@@ -166,6 +180,16 @@ export default function GoalsView() {
           projectStats={projectStats}
           titleSeed={editing === 'new' ? titleSeed : null}
           onClose={() => { setEditing(null); setTitleSeed(null); }}
+        />
+      )}
+
+      {openProjectId && projectById[openProjectId] && (
+        <ProjectEditor
+          project={projectById[openProjectId]}
+          userId={userId}
+          workspace={workspaces.find((w) => w.id === projectById[openProjectId].workspaceId) || null}
+          allTasks={tasks}
+          onClose={() => setOpenProjectId(null)}
         />
       )}
 
@@ -183,9 +207,17 @@ export default function GoalsView() {
 
 // ─── Display card (matches the SP3 template) ────────────────────────────────
 
-function GoalCard({ goal, projectStats = {}, onEdit, onOpenWbs, memberProfiles = {} }) {
+function GoalCard({ goal, projectStats = {}, onEdit, onOpenWbs, onOpenProject, memberProfiles = {} }) {
   const g = goalProgress(goal, projectStats);
   const owner = memberProfiles[goal.userId];
+  // Which key results are opened out to their projects (on request). Several
+  // can be open at once; a key result with no project has nothing to open.
+  const [open, setOpen] = useState(() => new Set());
+  const toggle = (key) => setOpen((cur) => {
+    const next = new Set(cur);
+    if (next.has(key)) next.delete(key); else next.add(key);
+    return next;
+  });
 
   return (
     <div className={`gl-card tone-${g.tone}`}>
@@ -234,6 +266,17 @@ function GoalCard({ goal, projectStats = {}, onEdit, onOpenWbs, memberProfiles =
           <div className="gl-lbl">Now</div>
           <div className="gl-now">{g.total ? `${g.done}/${g.total}` : '—'}</div>
         </div>
+        {/* Hours logged on the goal's linked projects (on request). A dash,
+            not 0h, when no project is linked. */}
+        <div
+          className="gl-band-cell gl-band-now"
+          title={g.projects.length
+            ? g.projects.map((p) => `${p.name}: ${fmtHours(p.hours)}`).join('\n')
+            : 'No project linked yet'}
+        >
+          <div className="gl-lbl">Logged</div>
+          <div className="gl-now">{g.hours == null ? '—' : fmtHours(g.hours)}</div>
+        </div>
       </div>
 
       <div className="gl-lbl gl-krs-lbl">Key results</div>
@@ -241,12 +284,40 @@ function GoalCard({ goal, projectStats = {}, onEdit, onOpenWbs, memberProfiles =
         <p className="gl-empty">Nothing listed yet — open the goal to add a deliverable.</p>
       ) : (
         <div className="gl-krs">
-          {g.deliverables.map((d, i) => (
-            <div key={d.id || i}>
+          {g.deliverables.map((d, i) => {
+            const key = d.id || String(i);
+            const canOpen = d.projects.length > 0;
+            const isOpen = canOpen && open.has(key);
+            const listId = `gl-kr-${goal.id}-${key}`;
+            return (
+            <div key={key} className={`gl-kr${isOpen ? ' is-open' : ''}`}>
               <div className="gl-kr-top">
-                <span className="gl-kr-name" title={d.text || 'Untitled'}>{d.text || 'Untitled'}</span>
+                {/* Click a key result to see the projects behind its numbers.
+                    Only one with projects opens; the caret says which do. */}
+                {canOpen ? (
+                  <button type="button" className="gl-kr-name gl-kr-toggle" onClick={() => toggle(key)}
+                    aria-expanded={isOpen} aria-controls={listId}
+                    title={`${d.text || 'Untitled'} — ${isOpen ? 'hide' : 'show'} its ${d.projects.length === 1 ? 'project' : 'projects'}`}>
+                    <span className="gl-kr-caret" aria-hidden="true"><svg width="10" height="10" viewBox="0 0 10 10"><path d="M3.5 2 L6.5 5 L3.5 8" /></svg></span>
+                    <span className="gl-kr-text">{d.text || 'Untitled'}</span>
+                  </button>
+                ) : (
+                  <span className="gl-kr-name" title={`${d.text || 'Untitled'} — no project linked`}>
+                    <span className="gl-kr-caret is-none" aria-hidden="true" />
+                    <span className="gl-kr-text">{d.text || 'Untitled'}</span>
+                  </span>
+                )}
                 <span className={`gl-kr-pct tone-ink-${d.tone}`}>
                   {d.pct == null ? '—' : `${d.pct}%`}
+                </span>
+                {/* Hours logged on its projects, right of the % (on request). */}
+                <span
+                  className="gl-kr-hours"
+                  title={d.projects.length
+                    ? d.projects.map((p) => `${p.name}: ${fmtHours(p.hours)}`).join('\n')
+                    : 'No project linked'}
+                >
+                  {d.hours == null ? '—' : fmtHours(d.hours)}
                 </span>
               </div>
               {/* No bar where there is no number. A 0%-wide track reads as
@@ -256,8 +327,24 @@ function GoalCard({ goal, projectStats = {}, onEdit, onOpenWbs, memberProfiles =
                   <span className={`gl-kr-bar tone-fill-${d.tone}`} style={{ width: `${d.pct}%` }} />
                 )}
               </div>
+              {/* Opened: each project indented under the key result, with its
+                  own % and hours in the same columns as the key result's. */}
+              {isOpen && (
+                <ul className="gl-kr-projects" id={listId} aria-label={`Projects behind ${d.text || 'this key result'}`}>
+                  {d.projects.map((p) => (
+                    <li key={p.id} className="gl-kr-proj">
+                      {/* The name opens the project's editor (on request). */}
+                      <button type="button" className="gl-kr-proj-name" onClick={() => onOpenProject?.(p.id)}
+                        aria-label={`Open project ${p.name}`} title={`Open ${p.name} · ${p.workspaceName}`}>{p.name}</button>
+                      <span className={`gl-kr-pct tone-ink-${toneOf(p.pct)}`}>{`${p.pct}%`}</span>
+                      <span className="gl-kr-hours">{fmtHours(p.hours)}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </div>
-          ))}
+            );
+          })}
         </div>
       )}
 
@@ -289,8 +376,8 @@ function GoalEditor({ goal, projectsByWorkspace = [], projectStats = {}, titleSe
           title: goal.title || '',
           initiative: goal.initiative || '',
           kpi: goal.kpi || '',
-          color: goal.color || BANNER_COLORS[0],
-          bgColor: goal.bgColor || goal.color || BANNER_COLORS[0],
+          color: goal.color || DEFAULT_GOAL_COLOR,
+          bgColor: goal.bgColor || goal.color || DEFAULT_GOAL_COLOR,
           changeAgenda: (goal.changeAgenda?.length ? goal.changeAgenda : [{ id: uid(), from: '', to: '' }])
             .map((a) => ({ id: a.id || uid(), from: a.from || '', to: a.to || '' })),
           deliverables: (goal.deliverables?.length ? goal.deliverables : [{ id: uid(), text: '', targetDate: '', status: '', projectIds: [] }])
@@ -387,39 +474,6 @@ function GoalEditor({ goal, projectsByWorkspace = [], projectStats = {}, titleSe
             </div>
           </div>
 
-          <div className="field-row">
-            <div className="field">
-              <label className="label">Banner color</label>
-              <div className="goal-swatches">
-                {BANNER_COLORS.map((c) => (
-                  <button key={c} type="button"
-                    className={`goal-swatch ${form.color === c ? 'active' : ''}`}
-                    style={{ background: c }}
-                    onClick={() => set({ color: c })}
-                    aria-label={`Banner color ${c}`} />
-                ))}
-                <label className="goal-swatch goal-swatch-custom" title="Custom banner color" style={{ background: form.color }}>
-                  <input type="color" value={form.color} onChange={(e) => set({ color: e.target.value })} />
-                </label>
-              </div>
-            </div>
-            <div className="field">
-              <label className="label">Card background</label>
-              <div className="goal-swatches">
-                {BG_COLORS.map((c) => (
-                  <button key={c} type="button"
-                    className={`goal-swatch ${form.bgColor === c ? 'active' : ''}`}
-                    style={{ background: c }}
-                    onClick={() => set({ bgColor: c })}
-                    aria-label={`Background color ${c}`} />
-                ))}
-                <label className="goal-swatch goal-swatch-custom" title="Custom background color" style={{ background: form.bgColor }}>
-                  <input type="color" value={form.bgColor} onChange={(e) => set({ bgColor: e.target.value })} />
-                </label>
-              </div>
-            </div>
-          </div>
-
           <div className="field">
             <label className="label">Initiatives</label>
             <textarea className="input" rows={2} value={form.initiative}
@@ -458,7 +512,7 @@ function GoalEditor({ goal, projectsByWorkspace = [], projectStats = {}, titleSe
           <div className="field">
             <label className="label">Deliverables (target date, status &amp; one or more projects)</label>
             {form.deliverables.map((d, i) => (
-              <div key={d.id} className="goal-edit-row">
+              <div key={d.id} className="goal-edit-row goal-edit-item">
                 <span className="goal-edit-num">{i + 1}</span>
                 <div className="goal-edit-fields">
                   <input className="input input-sm" value={d.text} placeholder="Deliverable"

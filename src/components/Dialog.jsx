@@ -100,7 +100,7 @@ export function ConfirmDialog({
           <button type="button" className="btn" onClick={() => onResolve(false)}>{cancelLabel}</button>
           <button
             type="button"
-            className={`btn ${danger ? 'btn-danger' : 'btn-primary'}`}
+            className={`btn ${danger ? 'btn-danger btn-danger-solid' : 'btn-primary'}`}
             onClick={() => onResolve(true)}
           >{confirmLabel}</button>
         </>

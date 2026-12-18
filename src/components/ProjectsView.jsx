@@ -7,6 +7,7 @@ import {
   addProject,
   updateProject,
   archiveProject,
+  unarchiveProject,
   duplicateProject,
   undoDuplicateProject,
   softDeleteProject,
@@ -48,17 +49,17 @@ import ProjectAskPanel from './ProjectAskPanel';
 import ExportButton from './ExportButton';
 import { buildActivityLogDocument, buildWbsDocument } from '../services/activityExport';
 import { useQuickCreate, newSeed, useSeededField } from '../hooks/useQuickCreate';
-import { GROUP_ICONS, iconFor, normalizeIcon, suggestIcon } from '../services/icons';
+import { normalizeIcon, suggestIcon } from '../services/icons';
+import { nextProjectColor } from '../services/projectColor';
 import { useDialog } from './Dialog';
 import { useModalDialog } from '../hooks/useModalDialog';
-import Icon from './Icon';
+import InfoTip from './InfoTip';
 import { PageActions, PageSubtitle } from './PageHeader';
 import { Tile } from './DashboardView';
 import { rateProjects, RAG_MEANING } from '../services/portfolio';
 import { addDaysISO } from '../services/dueAlerts';
 import { activateProps } from '../hooks/useActivate';
 
-const COLORS = ['#6366f1', '#ec4899', '#10b981', '#f59e0b', '#8b5cf6', '#06b6d4', '#ef4444', '#3b82f6'];
 
 /**
  * The health bands the table groups by, worst first. The words are the
@@ -271,11 +272,15 @@ export default function ProjectsView() {
           same three bands every page wears (T-0143). */}
       <PageSubtitle>{health.subtitle}</PageSubtitle>
       <PageActions>
-        <button className="cmd" onClick={() => setManagingSegments(true)}>⚙ Segments</button>
-        <button className="cmd" onClick={() => setGalleryOpen(true)}>◈ From a template</button>
-        <button className="cmd cmd-primary" onClick={() => setEditing('new')} data-tutorial="new-project-btn">
-          <span className="cmd-icon"><Icon name="plus" size={14} /></span>New project
+        {/* Grouped by purpose (/blueinnov-professional-design, rule 8): create
+            first — the one emphasis — then organise. One word each; the full
+            phrase is the accessible name. */}
+        <button className="cmd cmd-primary" onClick={() => setEditing('new')} data-tutorial="new-project-btn" aria-label="New project" title="New project">
+New
         </button>
+        <button className="cmd" onClick={() => setGalleryOpen(true)} aria-label="New project from a template" title="New project from a template">Template</button>
+        <span className="cmd-sep" aria-hidden="true" />
+        <button className="cmd" onClick={() => setManagingSegments(true)}>Segments</button>
       </PageActions>
 
       {projects.length > 0 && (
@@ -293,7 +298,6 @@ export default function ProjectsView() {
 
       {projects.length === 0 ? (
         <div className="empty-state">
-          <div className="empty-state-icon">◉</div>
           <p>No projects yet.</p>
           <p className="small">
             Start from a ready-made process — client project, product launch, audit,
@@ -301,7 +305,7 @@ export default function ProjectsView() {
           </p>
           <div style={{ display: 'flex', gap: 8, justifyContent: 'center', marginTop: 12, flexWrap: 'wrap' }}>
             <button className="btn btn-primary" onClick={() => setGalleryOpen(true)}>
-              ◈ Start from a template
+              Start from a template
             </button>
             <button className="btn" onClick={() => setEditing('new')}>
               Start from scratch
@@ -316,14 +320,23 @@ export default function ProjectsView() {
            page came to compare, side by side, which cards cannot do. */
         <div className="ptable">
           <div className="ptable-bar">
-            <button className="pill pill-accent" onClick={() => setEditing('new')}>+ New project</button>
             <button
               className="pill"
               onClick={() => setGroupMode((m) => (m === 'health' ? 'segment' : 'health'))}
               title="Switch between grouping by health and by segment"
-            >◫ Group: {groupMode === 'health' ? 'Health' : 'Segment'}</button>
-            <button className="pill" onClick={() => setManagingSegments(true)}>⚙ Segments</button>
-            <span className="ptable-count">{plural(portfolioRows.length, 'project', 'projects')} shown</span>
+            >Group: {groupMode === 'health' ? 'Health' : 'Segment'}</button>
+            {/* The legend is an ⓘ, not a footer that is always on screen
+                (/blueinnov-professional-design, rule 7). */}
+            <span className="ptable-bar-end">
+              <InfoTip label="How to read this table" align="end">
+                <span className="ptable-key">
+                  <span className="ptable-key-item"><span className="ptable-key-notch" />today in the project's span</span>
+                  <span className="ptable-key-item"><span className="ragchip ragchip-red">Red</span>needs attention now</span>
+                  <span className="ptable-key-item"><span className="ragchip ragchip-amber">Amber</span>watch it</span>
+                  <span className="ptable-key-item"><span className="ragchip ragchip-green">Green</span>on track</span>
+                </span>
+              </InfoTip>
+            </span>
           </div>
 
           <div className="ptable-cols">
@@ -348,11 +361,9 @@ export default function ProjectsView() {
                   className={`ptable-row${i % 2 ? ' alt' : ''}`}
                   {...activateProps(() => setEditing(r.project))}
                 >
-                  <span className="ptable-rail" style={{ background: r.project.color }} aria-hidden="true" />
+                  {/* No icon before the name (removed on request): the name
+                      is what identifies a project in a table. */}
                   <span className="ptable-name-cell">
-                    <span className="ptable-icon" style={{ background: r.project.color }} aria-hidden="true">
-                      {iconFor(r.project) === '◆' && !r.project.icon ? suggestIcon(r.project.id) : iconFor(r.project)}
-                    </span>
                     <span className="ptable-name-text">
                       <span className="ptable-name">{r.project.name}</span>
                       <span className="ptable-meta">{r.meta}</span>
@@ -377,7 +388,7 @@ export default function ProjectsView() {
                   <span className="ptable-timeline">{r.timeline}</span>
                   <span className="ptable-cell ptable-prog">
                     <span className="ptable-track">
-                      <span className="ptable-fill" style={{ width: `${r.pct}%`, background: r.project.color }} />
+                      <span className="ptable-fill" style={{ width: `${r.pct}%`, background: 'var(--c-accent)' }} />
                       {/* Where today falls in the project's own span. The gap
                           between this notch and the end of the bar IS the
                           health rating, drawn — see services/portfolio.js. */}
@@ -393,12 +404,6 @@ export default function ProjectsView() {
             </div>
           ))}
 
-          <div className="ptable-key">
-            <span className="ptable-key-item"><span className="ptable-key-notch" />today in the project's span</span>
-            <span className="ptable-key-item"><span className="ragchip ragchip-red">Red</span>needs attention now</span>
-            <span className="ptable-key-item"><span className="ragchip ragchip-amber">Amber</span>watch it</span>
-            <span className="ptable-key-item"><span className="ragchip ragchip-green">Green</span>on track</span>
-          </div>
         </div>
       )}
 
@@ -410,7 +415,6 @@ export default function ProjectsView() {
           <summary className="archive-fold-head">
             <span className="archive-fold-title">Archived</span>
             <span className="archive-fold-count">{archivedProjects.length}</span>
-            <span className="muted small">out of the main grid, still open to read</span>
           </summary>
           <div className="projects-row">
             {archivedProjects.map((p) => {
@@ -423,9 +427,6 @@ export default function ProjectsView() {
                   onClick={() => setEditing(p)}
                 >
                   <div className="project-card-head">
-                    <span className="proj-icon" style={{ color: p.color }} aria-hidden="true">
-                      {iconFor(p) === '◆' && !p.icon ? suggestIcon(p.id) : iconFor(p)}
-                    </span>
                     <h3 className="project-name">{p.name}</h3>
                     <span className="badge badge-soft-muted" style={{ marginLeft: 'auto' }}>Archived</span>
                   </div>
@@ -445,13 +446,10 @@ export default function ProjectsView() {
 
       <section className="review-section" style={{ marginTop: 24 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
-          <h2 className="review-h2" style={{ margin: 0 }}>Templates ({templates.length})</h2>
-          <span className="muted small">
-            Reusable starting points. Save tasks as templates from the task editor.
-          </span>
+          <h2 className="review-h2" style={{ margin: 0 }}>Templates</h2>
         </div>
         {templates.length === 0 ? (
-          <p className="muted small">No templates yet. In the task editor, click <strong>Save as template</strong> to add one.</p>
+          <p className="muted small">No templates yet.</p>
         ) : (
           <div className="template-grid">
             {projectTemplates.length > 0 && (
@@ -618,9 +616,6 @@ function ProjectActivityLogModal({ project, onClose }) {
         className="modal"
         style={{ maxWidth: 1100, width: '95vw' }} {...modal.dialogProps}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 4 }}>
-          <span className="proj-icon" style={{ color: project.color }} aria-hidden="true">
-            {iconFor(project) === '◆' && !project.icon ? suggestIcon(project.id) : iconFor(project)}
-          </span>
           <h3 className="modal-title" style={{ margin: 0 }} id={modal.titleId}>{project.name} — Activity log</h3>
         </div>
         <p className="modal-sub" style={{ marginBottom: 12 }}>
@@ -1133,14 +1128,19 @@ const ACT_FILTERS = [
   { key: 'blocked', label: 'Blocked' },
 ];
 
-function ProjectEditor({ project, userId, workspace, fromTemplate, nameSeed, onClose }) {
+// Exported so Dashboard → Goals can open a project from a key result. Goals
+// span every workspace, so it passes `allTasks` (every workspace's tasks): the
+// editor's numbers then come from the project's own work whichever workspace
+// is active.
+export function ProjectEditor({ project, userId, workspace, fromTemplate, nameSeed, onClose, allTasks = null }) {
   // The project editor is a full-bleed panel with a breadcrumb hero rather
   // than a heading, so it is labelled directly.
   const modal2 = useModalDialog({ onClose, title: 'Project editor' });
   const ask = useDialog();
   const toast = useToast();
   const { projects } = useProjects();
-  const { tasks } = useTasks();
+  const { tasks: scopeTasks } = useTasks();
+  const tasks = allTasks || scopeTasks;
   const { activities: allActivities } = useAllActivities();
   const { goals } = useGoals();
   const workspaceId = workspace?.id;
@@ -1148,7 +1148,11 @@ function ProjectEditor({ project, userId, workspace, fromTemplate, nameSeed, onC
   const seed = fromTemplate?.payload;
   const [name, setName]         = useState(project?.name || seed?.name || '');
   const [description, setDescription] = useState(project?.description || seed?.description || '');
-  const [color, setColor]       = useState(project?.color || seed?.color || COLORS[0]);
+  // No colour picker any more (on request): an existing project keeps its
+  // colour, a new one takes the one the workspace uses least.
+  const [color, setColor]       = useState(
+    () => project?.color || seed?.color || nextProjectColor(projects.filter((p) => p.workspaceId === workspace?.id)),
+  );
   // An icon makes a project recognisable in a list of eight coloured dots.
   // Falls back to a stable suggestion so an existing project is not blank.
   const [icon, setIcon]         = useState(
@@ -1184,6 +1188,9 @@ function ProjectEditor({ project, userId, workspace, fromTemplate, nameSeed, onC
   const [saving, setSaving] = useState(false);
   const [newSegmentInput, setNewSegmentInput] = useState(null); // null = picker, string = creating
   const [actFilter, setActFilter] = useState('all');
+  // Which section of the editor is open. A new project starts on Details,
+  // where it is filled in; an existing one on Overview, where it is read.
+  const [peTab, setPeTab] = useState(project ? 'overview' : 'details');
   const [editingActivity, setEditingActivity] = useState(null);
 
   // Get all segments from workspace + project segments for backward compatibility
@@ -1279,9 +1286,6 @@ function ProjectEditor({ project, userId, workspace, fromTemplate, nameSeed, onC
   }, [allActivities, tasks, project]);
 
   const loggedHours  = projectActivities.reduce((s, a) => s + (a.hoursSpent || 0), 0);
-  const blockedCount = projectActivities.filter(
-    (a) => a.completionStatus === 'blocked' || a.bottleneckRemarks,
-  ).length;
 
   const shownActivities = useMemo(() => {
     if (actFilter === 'work')    return projectActivities.filter((a) => (a.hoursSpent || 0) > 0);
@@ -1325,7 +1329,7 @@ function ProjectEditor({ project, userId, workspace, fromTemplate, nameSeed, onC
     if (!pl) return;
     setName(pl.name || '');
     setDescription(pl.description || '');
-    setColor(pl.color || COLORS[0]);
+    setColor(pl.color || nextProjectColor(projects.filter((p) => p.workspaceId === workspace?.id)));
     setIcon(normalizeIcon(pl.icon, icon));
     setPhases((pl.phases || []).map((p) => ({ id: uid(), name: p.name, order: p.order })));
   };
@@ -1379,9 +1383,28 @@ function ProjectEditor({ project, userId, workspace, fromTemplate, nameSeed, onC
     }
   };
 
+  // Archive and Active are one button that says the other state (on
+  // request): an archived project used to have no way back. Each comes with
+  // an Undo, because each is one click.
   const archive = async () => {
-    await archiveProject(project.id);
-    onClose();
+    const name = project.name || 'This project';
+    try {
+      await archiveProject(project.id);
+      toast.success(`“${name}” archived.`, { undo: () => unarchiveProject(project.id) });
+      onClose();
+    } catch (err) {
+      toast.error(friendlyError(err, 'Could not archive that project.'));
+    }
+  };
+  const activate = async () => {
+    const name = project.name || 'This project';
+    try {
+      await unarchiveProject(project.id);
+      toast.success(`“${name}” is active again.`, { undo: () => archiveProject(project.id) });
+      onClose();
+    } catch (err) {
+      toast.error(friendlyError(err, 'Could not make that project active again.'));
+    }
   };
 
   // "Do that again for the next client" — the case templates do not cover,
@@ -1436,40 +1459,17 @@ function ProjectEditor({ project, userId, workspace, fromTemplate, nameSeed, onC
     }
   };
 
-  const wsProjectCount = projects.filter((p) => p.workspaceId === workspaceId).length;
   const lastEdited = fmtAgo(project?.updatedAt);
 
-  const kpis = [
-    {
-      label: 'Complete',
-      value: health.total ? `${health.completePct}%` : '—',
-      delta: health.total ? `${health.done} of ${health.total} tasks` : 'no tasks yet',
-      tone: !health.total ? 'muted' : health.completePct >= 80 ? 'green' : health.completePct >= 40 ? 'amber' : 'red',
-    },
-    {
-      label: 'Schedule used',
-      value: health.schedulePct === null ? '—' : `${health.schedulePct}%`,
-      delta: health.gap === null ? 'no planned dates'
-        : health.gap > 0 ? `${health.gap}-point gap`
-        : `${Math.abs(health.gap)} points ahead`,
-      tone: health.gap === null ? 'muted' : health.gap >= 20 ? 'red' : health.gap >= 8 ? 'amber' : 'green',
-    },
-    {
-      label: 'Overdue',
-      value: String(health.overdue.length),
-      delta: (() => {
-        if (!health.overdue.length) return 'nothing past due';
-        const n = new Set(health.overdue.map((t) => t.phaseId)).size;
-        return `across ${n} phase${n === 1 ? '' : 's'}`;
-      })(),
-      tone: health.overdue.length ? 'red' : 'green',
-    },
-    {
-      label: 'Logged hours',
-      value: `${loggedHours.toFixed(1)}h`,
-      delta: `${projectActivities.length} session${projectActivities.length === 1 ? '' : 's'}`,
-      tone: 'navy',
-    },
+  // People & sharing needs a saved project (members and share links hang off
+  // its id), so a new one does not offer that tab.
+  const peTabs = [
+    { key: 'overview',  label: 'Overview' },
+    { key: 'details',   label: 'Details' },
+    { key: 'goal',      label: 'Goal & template' },
+    ...(isNew ? [] : [{ key: 'people', label: 'People & sharing' }]),
+    { key: 'board',     label: 'Board' },
+    { key: 'knowledge', label: 'AI & knowledge' },
   ];
 
   return (
@@ -1477,56 +1477,36 @@ function ProjectEditor({ project, userId, workspace, fromTemplate, nameSeed, onC
     <div className="modal-backdrop" {...modal2.backdropProps}>
       <div className="pe-modal" {...modal2.dialogProps}>
 
-        {/* ── Hero header ── */}
+        {/* ── Header: the workspace, the name, and the tabs right under it ──
+            The tile, the "Edit project" line and the row of pills under the
+            name were removed on request: the name is the heading, and the
+            tabs belong directly beneath it. Health and status are in the
+            Overview and Details tabs and on the Portfolio row. */}
         <header className="pe-hero">
-          <span className="pe-hero-glow" aria-hidden="true" />
-          <div className="pe-hero-inner">
-            <div className="pe-crumbs">
-              <span className="pe-crumb">
-                <span className="pe-crumb-dot" style={{ background: workspace?.color || 'var(--c-purple)' }} />
-                {workspace?.name || 'Workspace'}
-              </span>
-              <span className="pe-crumb-sep">/</span>
-              <span className="pe-crumb pe-crumb-accent">Project</span>
-            </div>
-
-            <div className="pe-hero-main">
-              <div className="pe-hero-id">
-                <div className="pe-mode">{isNew ? 'New project' : 'Edit project'}</div>
-                <div className="pe-name-row">
-                  {/* The mockup leads with a 44px tile in the project's own
-                      colour, not a dot: it is what makes one project
-                      recognisable in a stack of modals. */}
-                  <span className="pe-icon" style={{ background: color }} aria-hidden="true">
-                    {(name.trim() || 'P').charAt(0).toUpperCase()}
-                  </span>
-                  <input
-                    className="pe-name-input"
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    placeholder="Untitled project"
-                    aria-label="Project name"
-                    autoFocus={isNew}
-                  />
-                </div>
-                <div className="pe-pills">
-                  {!isNew && <span className={`pe-pill pe-pill-${health.tone}`}>● {health.label}</span>}
-                  <span className="pe-pill pe-pill-accent">{project?.archived ? 'Archived' : 'Active'}</span>
-                  {!isNew && health.total > 0 && (
-                    <span className="pe-pill pe-pill-ghost">
-                      {health.completePct}% complete
-                      {health.schedulePct !== null && ` · ${health.schedulePct}% of schedule used`}
-                    </span>
-                  )}
-                  <span className="pe-hero-meta">
-                    {isNew
-                      ? 'Not saved yet'
-                      : `${health.total} task${health.total === 1 ? '' : 's'} · ${projectActivities.length} activit${projectActivities.length === 1 ? 'y' : 'ies'}`}
-                  </span>
-                </div>
+          <div className="pe-hero-main">
+            <div className="pe-hero-id">
+              <div className="pe-ws">
+                {workspace?.name || 'Workspace'}{isNew ? ' · New project' : ''}
               </div>
-              <button type="button" className="pe-close" onClick={onClose} aria-label="Close">✕</button>
+              <input
+                className="pe-name-input"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="Untitled project"
+                aria-label="Project name"
+                autoFocus={isNew}
+              />
             </div>
+            <button type="button" className="pe-close" onClick={onClose} aria-label="Close">✕</button>
+          </div>
+
+          <div className="te-tabs pe-tabs" role="tablist" aria-label="Project sections">
+            {peTabs.map((t) => (
+              <button key={t.key} type="button" role="tab" aria-selected={peTab === t.key}
+                className={`te-tab${peTab === t.key ? ' is-on' : ''}`} onClick={() => setPeTab(t.key)}>
+                <span>{t.label}</span>
+              </button>
+            ))}
           </div>
         </header>
 
@@ -1536,16 +1516,7 @@ function ProjectEditor({ project, userId, workspace, fromTemplate, nameSeed, onC
           {/* LEFT — the form */}
           <div className="pe-main">
 
-            <div className="pe-kpis">
-              {kpis.map((k) => (
-                <div key={k.label} className={`pe-kpi pe-tone-${k.tone}`}>
-                  <div className="pe-kpi-label">{k.label}</div>
-                  <div className="pe-kpi-value">{k.value}</div>
-                  <div className="pe-kpi-delta">{k.delta}</div>
-                </div>
-              ))}
-            </div>
-
+            {peTab === 'overview' && (<>
             {/* Structure — workspace → project → editable phases */}
             {/* ── Pace ──
                 The mockup's own panel, and the one thing the editor could not
@@ -1569,7 +1540,7 @@ function ProjectEditor({ project, userId, workspace, fromTemplate, nameSeed, onC
                 <div className="pe-pace-track">
                   <span
                     className="pe-pace-bar"
-                    style={{ width: `${health.completePct}%`, background: color }}
+                    style={{ width: `${health.completePct}%` }}
                   />
                   <span
                     className="pe-pace-notch"
@@ -1585,13 +1556,12 @@ function ProjectEditor({ project, userId, workspace, fromTemplate, nameSeed, onC
             )}
 
             <section className="pe-card">
-              <h4 className="pe-sect"><span className="pe-sect-mark">⌗</span>Structure — phases and their tasks</h4>
+              <h4 className="pe-sect">Structure</h4>
 
               <div className="pe-tree-row">
                 <span className="pe-kind pe-kind-ws">WS</span>
                 <div className="pe-tree-body">
                   <div className="pe-tree-name">{workspace?.name || 'Workspace'}</div>
-                  <div className="pe-tree-meta">{(ws?.members || []).length} members · {wsProjectCount} projects</div>
                 </div>
               </div>
 
@@ -1604,7 +1574,7 @@ function ProjectEditor({ project, userId, workspace, fromTemplate, nameSeed, onC
                     {health.start && ` · ${fmtDay(health.start)} – ${fmtDay(health.end)}`}
                   </div>
                 </div>
-                <div className="pe-bar"><span style={{ width: `${health.completePct}%`, background: color }} /></div>
+                <div className="pe-bar"><span style={{ width: `${health.completePct}%` }} /></div>
                 <span className="pe-pct">{health.completePct}%</span>
               </div>
 
@@ -1652,10 +1622,6 @@ function ProjectEditor({ project, userId, workspace, fromTemplate, nameSeed, onC
                   <span className="pe-kind pe-kind-phase">PHASE</span>
                   <div className="pe-tree-body">
                     <div className="pe-tree-name muted">No phases yet</div>
-                    <div className="pe-tree-meta">
-                      Tasks go straight under the project until you add one — the WBS
-                      and the board call that <strong>Unphased</strong>.
-                    </div>
                   </div>
                 </div>
               )}
@@ -1664,20 +1630,17 @@ function ProjectEditor({ project, userId, workspace, fromTemplate, nameSeed, onC
             </section>
 
             {/* Details */}
+            </>)}
+
+            {peTab === 'details' && (<>
             <section className="pe-card">
-              <h4 className="pe-sect"><span className="pe-sect-mark">◈</span>Details</h4>
 
-              <div className="pe-grid3">
-                <div>
-                  <span className="pe-lbl">Workspace</span>
-                  <div className="pe-fld">
-                    <span className="pe-crumb-dot" style={{ background: workspace?.color || 'var(--c-purple)' }} />
-                    {workspace?.name || '—'}
-                  </div>
-                </div>
-
-                <div>
-                  <span className="pe-lbl">Segment / department</span>
+              {/* What you can change has an outline; what the app works out
+                  (workspace, status, dates, hours, tasks) is plain text with
+                  no box, so it cannot be mistaken for a field (on request). */}
+              <div className="pe-block pe-block-first">
+                <div className="pe-seg">
+                  <span className="pe-lbl">Segment</span>
                   {newSegmentInput === null ? (
                     <select
                       className="select pe-input"
@@ -1709,46 +1672,42 @@ function ProjectEditor({ project, userId, workspace, fromTemplate, nameSeed, onC
                   )}
                 </div>
 
+              </div>
+
+              <div className="pe-block">
+                <span className="pe-lbl">Description</span>
+                <MarkdownEditor value={description} onChange={setDescription} rows={3} placeholder="What is this project about?" />
+              </div>
+
+              <div className="pe-block">
+                <AssigneePicker
+                  candidates={candidates}
+                  memberProfiles={memberProfiles}
+                  assignedTo={assignedTo}
+                  assignedToExternal={assignedToExternal}
+                  onChange={({ assignedTo: a, assignedToExternal: e }) => {
+                    setAssignedTo(a);
+                    setAssignedToExternal(e);
+                  }}
+                  fallbackLabels={fallbackLabels}
+                  label="Team"
+                />
+              </div>
+
+              <div className="pe-grid3 pe-facts">
+                <div>
+                  <span className="pe-lbl">Workspace</span>
+                  <div className="pe-fld">
+                    <span className="pe-crumb-dot" style={{ background: workspace?.color || 'var(--c-purple)' }} />
+                    {workspace?.name || '—'}
+                  </div>
+                </div>
+
                 <div>
                   <span className="pe-lbl">Status</span>
                   <div className="pe-fld">
                     <span className="pe-crumb-dot" style={{ background: project?.archived ? 'var(--c-text-muted)' : 'var(--c-accent)' }} />
                     {project?.archived ? 'Archived' : 'Active'}
-                  </div>
-                </div>
-
-                <div>
-                  <span className="pe-lbl">Color</span>
-                  <div className="pe-fld pe-swatches">
-                    {COLORS.map((c) => (
-                      <button
-                        type="button"
-                        key={c}
-                        onClick={() => setColor(c)}
-                        title={c}
-                        aria-label={`Color ${c}`}
-                        aria-pressed={color === c}
-                        className={`pe-swatch${color === c ? ' is-on' : ''}`}
-                        style={{ background: c, '--sw': c }}
-                      />
-                    ))}
-                  </div>
-                </div>
-
-                <div>
-                  <span className="pe-lbl">Icon</span>
-                  <div className="pe-fld pe-icons">
-                    {GROUP_ICONS.map((g) => (
-                      <button
-                        type="button"
-                        key={g}
-                        onClick={() => setIcon(g)}
-                        aria-label={`Icon ${g}`}
-                        aria-pressed={icon === g}
-                        className={`pe-icon-btn${icon === g ? ' is-on' : ''}`}
-                        style={{ color }}
-                      >{g}</button>
-                    ))}
                   </div>
                 </div>
 
@@ -1786,38 +1745,19 @@ function ProjectEditor({ project, userId, workspace, fromTemplate, nameSeed, onC
                   <span className="pe-lbl">Last edited</span>
                   <div className="pe-fld">{lastEdited || '—'}</div>
                 </div>
-              </div>
 
-              <div className="pe-block">
-                <span className="pe-lbl">Description</span>
-                <MarkdownEditor value={description} onChange={setDescription} rows={3} placeholder="What is this project about? Markdown supported." />
-              </div>
-
-              <div className="pe-block">
-                <AssigneePicker
-                  candidates={candidates}
-                  memberProfiles={memberProfiles}
-                  assignedTo={assignedTo}
-                  assignedToExternal={assignedToExternal}
-                  onChange={({ assignedTo: a, assignedToExternal: e }) => {
-                    setAssignedTo(a);
-                    setAssignedToExternal(e);
-                  }}
-                  fallbackLabels={fallbackLabels}
-                  label="Team — project lead / responsible"
-                  helpText="Who owns this project? Click teammates to assign, or type an external name. This doesn't grant edit access — use Members & invites for that."
-                />
               </div>
             </section>
 
             {/* Linked goal + template */}
+            </>)}
+
+            {peTab === 'goal' && (<>
             <div className="pe-card-row">
               <section className="pe-card">
-                <h4 className="pe-sect"><span className="pe-sect-mark">◎</span>Linked goal</h4>
+                <h4 className="pe-sect">Linked goal</h4>
                 {linkedGoals.length === 0 ? (
-                  <p className="muted small" style={{ margin: 0 }}>
-                    Not linked to a strategic goal. Link this project from a goal’s deliverable in the Goals view.
-                  </p>
+                  <p className="muted small" style={{ margin: 0 }}>Not linked to a goal.</p>
                 ) : linkedGoals.map(({ goal, deliverable, index }) => (
                   <div key={`${goal.id}-${deliverable.id || index}`} className="pe-goal">
                     <div className="pe-goal-title">{goal.code ? `${goal.code} — ` : ''}{goal.title || 'Untitled goal'}</div>
@@ -1827,14 +1767,14 @@ function ProjectEditor({ project, userId, workspace, fromTemplate, nameSeed, onC
                     </div>
                     {deliverable.text && <div className="pe-goal-deliv">{deliverable.text}</div>}
                     <div className="pe-goal-bar">
-                      <span style={{ width: `${health.completePct}%`, background: goal.color || 'var(--c-accent)' }} />
+                      <span style={{ width: `${health.completePct}%`, background: 'var(--c-accent)' }} />
                     </div>
                   </div>
                 ))}
               </section>
 
               <section className="pe-card">
-                <h4 className="pe-sect"><span className="pe-sect-mark">⎘</span>Template</h4>
+                <h4 className="pe-sect">Template</h4>
                 {isNew && projectTemplates.length > 0 && (
                   <div className="pe-block" style={{ marginTop: 0 }}>
                     <span className="pe-lbl">Start from a saved template</span>
@@ -1844,9 +1784,6 @@ function ProjectEditor({ project, userId, workspace, fromTemplate, nameSeed, onC
                         <option key={t.id} value={t.id}>{t.name} ({t.payload?.phases?.length || 0} phases)</option>
                       ))}
                     </select>
-                    <p className="muted small" style={{ marginTop: 4 }}>
-                      Picking a template fills in name, description, color and phases — tweak anything before saving.
-                    </p>
                   </div>
                 )}
                 {fromTemplate && (
@@ -1855,34 +1792,37 @@ function ProjectEditor({ project, userId, workspace, fromTemplate, nameSeed, onC
                 <button type="button" className="btn btn-sm" onClick={saveAsTemplate} disabled={saving || !name.trim()} style={{ marginTop: 8 }}>
                   Save as template
                 </button>
-                {isNew && (
-                  <p className="muted small" style={{ marginTop: 8, marginBottom: 0 }}>
-                    Members and invite links become available once the project is saved.
-                  </p>
-                )}
               </section>
             </div>
 
+            </>)}
+
+            {peTab === 'people' && (<>
             {!isNew && (
               <section className="pe-card">
-                <h4 className="pe-sect"><span className="pe-sect-mark">⇄</span>Members &amp; invites</h4>
+                <h4 className="pe-sect">Members &amp; invites</h4>
                 <ProjectSharing project={project} bare />
               </section>
             )}
 
             {!isNew && (
               <section className="pe-card">
-                <h4 className="pe-sect"><span className="pe-sect-mark">⇱</span>Share with a client</h4>
+                <h4 className="pe-sect">Share with a client</h4>
                 <ShareLinksPanel project={project} tasks={tasks} />
               </section>
             )}
 
+            </>)}
+
+            {peTab === 'board' && (<>
             <section className="pe-card">
-              <h4 className="pe-sect"><span className="pe-sect-mark">▦</span>Board limits</h4>
-              <p className="muted small" style={{ margin: '0 0 10px' }}>
-                How many tasks each column of this project’s board should hold at once.
-                Going over is a warning, never a block — leave a box empty for no limit.
-              </p>
+              <h4 className="pe-sect">
+                Board limits
+                <InfoTip label="About board limits">
+                  <p>How many tasks each column of this project’s board should hold at once.
+                    Going over is a warning, never a block — leave a box empty for no limit.</p>
+                </InfoTip>
+              </h4>
               <div className="pe-wip-row">
                 {WIP_STATUSES.map((id) => (
                   <div key={id} className="field">
@@ -1913,13 +1853,16 @@ function ProjectEditor({ project, userId, workspace, fromTemplate, nameSeed, onC
             </section>
 
             <section className="pe-card">
-              <h4 className="pe-sect"><span className="pe-sect-mark">▤</span>Custom fields</h4>
+              <h4 className="pe-sect">Custom fields</h4>
               <CustomFieldsEditor fields={customFields} onChange={setCustomFields} bare />
             </section>
 
+            </>)}
+
+            {peTab === 'knowledge' && (<>
             {!isNew && (
               <section className="pe-card">
-                <h4 className="pe-sect"><span className="pe-sect-mark">✦</span>Ask about this project</h4>
+                <h4 className="pe-sect">Ask about this project</h4>
                 <ProjectAskPanel
                   project={project}
                   workspace={workspace}
@@ -1932,7 +1875,7 @@ function ProjectEditor({ project, userId, workspace, fromTemplate, nameSeed, onC
             )}
 
             <section className="pe-card">
-              <h4 className="pe-sect"><span className="pe-sect-mark">◇</span>Knowledge base</h4>
+              <h4 className="pe-sect">Knowledge base</h4>
               <NotebookPicker
                 label="NotebookLM notebook"
                 value={knowledge?.notebookId || null}
@@ -1943,9 +1886,9 @@ function ProjectEditor({ project, userId, workspace, fromTemplate, nameSeed, onC
                 inheritLabel={workspace?.knowledge?.notebookId
                   ? `Inherit from workspace (${workspace.knowledge.notebookTitle || workspace.knowledge.notebookId})`
                   : 'Inherit from workspace (none set)'}
-                hint="AI answers and task prompts for this project are grounded in this notebook's sources."
               />
             </section>
+            </>)}
           </div>
 
           {/* RIGHT — project activity timeline */}
@@ -1953,22 +1896,6 @@ function ProjectEditor({ project, userId, workspace, fromTemplate, nameSeed, onC
             <div className="pe-side-head">
               <div className="pe-side-title">
                 <span>Project activity</span>
-                <span className="pe-side-count">{shownActivities.length} entries</span>
-              </div>
-
-              <div className="pe-side-stats">
-                <div className="pe-sstat pe-tone-navy">
-                  <div className="pe-kpi-label">Logged</div>
-                  <div className="pe-sstat-value">{loggedHours.toFixed(1)}h</div>
-                </div>
-                <div className="pe-sstat pe-tone-amber">
-                  <div className="pe-kpi-label">Sessions</div>
-                  <div className="pe-sstat-value">{projectActivities.length}</div>
-                </div>
-                <div className="pe-sstat pe-tone-red">
-                  <div className="pe-kpi-label">Blocked</div>
-                  <div className="pe-sstat-value">{blockedCount}</div>
-                </div>
               </div>
 
               <div className="pe-side-filters">
@@ -1988,15 +1915,11 @@ function ProjectEditor({ project, userId, workspace, fromTemplate, nameSeed, onC
             <div className="pe-side-scroll">
               {isNew ? (
                 <div className="pe-side-empty">
-                  <div className="pe-side-empty-icon">◷</div>
                   <p>No activity yet.</p>
-                  <p className="small">Save the project, add tasks, and every logged hour lands here.</p>
                 </div>
               ) : shownActivities.length === 0 ? (
                 <div className="pe-side-empty">
-                  <div className="pe-side-empty-icon">☰</div>
-                  <p>{projectActivities.length === 0 ? 'No activities logged yet.' : 'Nothing matches this filter.'}</p>
-                  {projectActivities.length === 0 && <p className="small">Log activities from each task on the Board.</p>}
+                  <p>{projectActivities.length === 0 ? 'No activity yet.' : 'Nothing matches this filter.'}</p>
                 </div>
               ) : (
                 <ActivityTimeline
@@ -2019,14 +1942,19 @@ function ProjectEditor({ project, userId, workspace, fromTemplate, nameSeed, onC
           {!isNew && (
             <>
               <button type="button" className="btn btn-danger btn-sm" onClick={remove} disabled={saving}>Delete project</button>
-              <button type="button" className="btn btn-sm" onClick={archive} disabled={saving}>Archive</button>
+              {project.archived ? (
+                <button type="button" className="btn btn-sm" onClick={activate} disabled={saving}
+                  aria-label="Make this project active again" title="Make this project active again">Active</button>
+              ) : (
+                <button type="button" className="btn btn-sm" onClick={archive} disabled={saving}
+                  aria-label="Archive this project" title="Archive this project">Archive</button>
+              )}
               <button
                 type="button" className="btn btn-sm" onClick={duplicate} disabled={saving}
                 title={`Make another project like “${project.name}”, with all its tasks — not its activity log`}
               >Duplicate</button>
             </>
           )}
-          {lastEdited && <span className="pe-foot-note">Last edited {lastEdited}</span>}
           <div className="pe-foot-spacer" />
           <button type="button" className="btn" onClick={onClose} disabled={saving}>Cancel</button>
           <button type="button" className="btn btn-primary" onClick={save} disabled={saving || !name.trim()}>

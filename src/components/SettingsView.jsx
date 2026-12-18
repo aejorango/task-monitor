@@ -56,6 +56,7 @@ import {
 import { useAiStatus } from '../hooks/useAiStatus';
 import { DEFAULT_DUE_ALERT_SETTINGS, saveAlertState, setMutedOn } from '../services/dueAlerts';
 import KnowledgeSection from './KnowledgeSection';
+import ClaudeConnectSection from './ClaudeConnectSection';
 import AutomationsSection from './AutomationsSection';
 import { sessionLine, SETTINGS_SUBTITLE } from '../services/approvalCopy';
 import { memberLabel, memberSubLabel, validateInvite } from '../services/invites';
@@ -86,7 +87,7 @@ const SETTINGS_SECTIONS = {
   notifications: ['notifications', 'daily-digest', 'due-alerts'],
   workspaces:    ['workspaces'],
   users:         ['companies', 'users'],
-  'ai-data':     ['knowledge', 'ai-brain', 'ai', 'ai-fallback', 'webhooks', 'data', 'about'],
+  'ai-data':     ['claude', 'knowledge', 'ai-brain', 'ai', 'ai-fallback', 'webhooks', 'data', 'about'],
   // `tutorial` moved to the Dashboard hub in T-0158 and became
   // components/TutorialView.jsx — a two-column page, not a band here.
 };
@@ -501,6 +502,10 @@ export default function SettingsView({ section = 'preferences' }) {
           <p className="small">Approving accounts and managing companies is a superadmin job. Your own workspace&rsquo;s people are behind the Members button on its card, on the Workspaces tab.</p>
         </div>
       )}
+
+      {/* Claude on this Mac: the one-paste connector. Operator-only while it
+          is "just me first", and because it shows a shell command. */}
+      {show('claude') && isSuperadmin && <ClaudeConnectSection />}
 
       {show('knowledge') && <KnowledgeSection isOperator={isSuperadmin} />}
 

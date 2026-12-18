@@ -6,8 +6,7 @@ import {
   useActiveWorkspaceId, setActiveWorkspaceId, useWorkspaces, useAllWorkspaces, setAllWorkspaces,
 } from '../hooks/useWorkspace';
 import { useOnline } from '../hooks/useOnline';
-import { addSavedView, auth, onAuthChange, todayLocal } from '../services/firebase';
-import { blockedTaskIds, isStuck } from '../services/boardScope';
+import { addSavedView, auth, onAuthChange } from '../services/firebase';
 import WorkspaceSwitcher from './WorkspaceSwitcher';
 import Icon from './Icon';
 import TaskDoneCelebration from './TaskDoneCelebration';
@@ -101,30 +100,6 @@ export function useRoute() {
 }
 
 export { RENDERABLE_VIEWS, isKnownView };
-
-/**
- * "2 stuck" in the breadcrumb, the Board Explorer's one red number.
- *
- * It is the hub's own definition — `isStuck` — so it can never disagree with
- * the Stuck pill below it, and it is a separate component so the listeners it
- * needs are mounted only while a Board page is on screen. Both caches are
- * shared, so on the Kanban this costs nothing at all.
- */
-function StuckChip() {
-  const { tasks } = useTasks();
-  const { activities } = useAllActivities();
-  const today = todayLocal();
-  const n = useMemo(() => {
-    const blocked = blockedTaskIds(activities);
-    return tasks.filter((t) => !t.deleted && !t.archived && isStuck(t, blocked, today)).length;
-  }, [tasks, activities, today]);
-  if (n === 0) return null;
-  return (
-    <span className="crumb-chip stuck" title="Blocked, or open and past its plan date">
-      <span className="crumb-dot" />{n} stuck
-    </span>
-  );
-}
 
 export default function AppShell({ userId, ready, projects, route, navigate, children, timerWidget, userProfile }) {
   const online = useOnline();
@@ -284,12 +259,11 @@ export default function AppShell({ userId, ready, projects, route, navigate, chi
         pageIcon={current.icon}
         workspaceName={allWorkspaces ? 'All workspaces' : activeWorkspace?.name}
         status={<>
-          {/* The Board Explorer's crumb strip carries the one number worth
-              interrupting for, then the connection. Online, the right-hand end
-              is the maker's line (on request, in place of the word "live");
-              offline still says so, in amber, because that is the one state
-              somebody has to act on. */}
-          {activeHub?.id === 'board' && <StuckChip />}
+          {/* The crumb strip's right-hand end is the maker's line (on request,
+              in place of the word "live"); offline still says so, in amber,
+              because that is the one state somebody has to act on. The red
+              "N stuck" count that sat before it was removed on request —
+              Stuck is still one pick away in the Board's Status menu. */}
           <span className={`crumb-live${online ? '' : ' is-off'}`} title={online
             ? 'Connected — changes save as you make them'
             : "You're offline. Changes will sync when you reconnect."}

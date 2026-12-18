@@ -591,6 +591,53 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // ─── Claude connector ──────────────────────────────────────────────────
+    // The one-paste connector on a Mac signs in AS the person (with the
+    // refresh token a pairing hands it), so everything below is checked like
+    // any of their own documents. See services/claudeConnector.js.
+
+    // A one-time pairing. Readable by id WITHOUT signing in — the connector
+    // has no sign-in yet; that is what it is reading — but only while live,
+    // never listed, and the token in it is encrypted with a key that is only
+    // in the code. Short-lived by rule, not by promise.
+    match /connectorPairings/{pairingId} {
+      allow get:    if resource.data.expiresAt > request.time;
+      allow list:   if false;
+      allow create: if isCreatingOwn()
+                    && request.resource.data.keys().hasOnly(['userId', 'cipher', 'iv', 'expiresAt', 'createdAt'])
+                    && request.resource.data.cipher is string
+                    && request.resource.data.iv is string
+                    && request.resource.data.expiresAt is timestamp
+                    && request.resource.data.expiresAt < request.time + duration.value(30, 'm');
+      allow update: if false;
+      allow delete: if isOwner(resource);
+    }
+
+    // A connected Mac. `revoked` is how the app's Disconnect reaches it.
+    match /connectorDevices/{deviceId} {
+      allow read, delete: if isOwner(resource);
+      allow create:       if isCreatingOwn();
+      allow update:       if isOwner(resource)
+                          && request.resource.data.userId == resource.data.userId;
+    }
+
+    // A draft activity entry from a Claude session, waiting to be accepted.
+    // Accepting it writes a real activity through the activities rules above.
+    match /activityDrafts/{draftId} {
+      allow read, delete: if isOwner(resource);
+      allow create:       if isCreatingOwn();
+      allow update:       if isOwner(resource)
+                          && request.resource.data.userId == resource.data.userId;
+    }
+
+    // "Work in this folder belongs to this task" — read by the session hook.
+    match /claudeFolders/{folderId} {
+      allow read, delete: if isOwner(resource);
+      allow create:       if isCreatingOwn();
+      allow update:       if isOwner(resource)
+                          && request.resource.data.userId == resource.data.userId;
+    }
+
     // Default deny
     match /{document=**} {
       allow read, write: if false;

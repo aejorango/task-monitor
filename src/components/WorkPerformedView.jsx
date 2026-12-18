@@ -184,8 +184,8 @@ export default function WorkPerformedView({ projectFilter }) {
         {totalHours > 0 && ` · ${totalHours.toFixed(1)}h total`}
       </PageSubtitle>
       <PageActions>
-        <button className="cmd cmd-primary" onClick={() => setPickerOpen(true)}>
-          <span className="cmd-icon">+</span>Log activity
+        <button className="cmd cmd-primary" onClick={() => setPickerOpen(true)} aria-label="Log activity" title="Log activity">
+          <span className="cmd-icon">+</span>Log
         </button>
       </PageActions>
 

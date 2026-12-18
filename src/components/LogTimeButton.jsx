@@ -32,6 +32,7 @@ export default function LogTimeButton({
     [actionQueue, inProgress, tasks],
   );
   const btn = useMemo(() => logTimeLabel(target), [target]);
+  const [verb, named] = btn.label.split(' · ');
 
   // One click when there is a defensible first choice; the picker when there
   // is not. Either way what opens next is a form, never a list.
@@ -48,7 +49,14 @@ export default function LogTimeButton({
         onClick={start}
         disabled={btn.disabled}
         title={btn.title}
-      >{btn.label}</button>
+        aria-label={btn.label}
+      >
+        {/* The task stays ON the button — a touch screen has no hover to read
+            a title from (see the project notes on naming a button's target) —
+            but as a quiet, truncated tail, so the command reads as a verb. */}
+        {verb}
+        {named && <span className="cmd-target" aria-hidden="true"> · {named}</span>}
+      </button>
 
       {/* The picker is the ENTRY point for the case where nothing could be
           pre-chosen. Changing your mind afterwards is handled inside the form

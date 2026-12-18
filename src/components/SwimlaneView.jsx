@@ -18,13 +18,21 @@
 // ("that comes first") and a menu asks what the connection is. It writes the
 // same fields the task editor writes, so the line is real everywhere. Click
 // a line to remove it (or to save a dotted one). Each write has an Undo.
+//
+// THE + ON A HOVERED TASK: a quicker way to say what comes next. It opens a
+// small pop-up with a search box; pick a task and it is connected as coming
+// after this one (the same `dependsOn` write a drag makes). When no task has
+// that name, the blue Add button creates it — in this task's project and
+// phase and this task's lane (the same person accountable), already waiting
+// on this one.
 // The geometry, the wrapping, the cycle-guarding and what each write is are
 // the pure services/nodeGraph.js; this file draws them.
 //
 // EVERY task is on it (the toolbar's filters aside): the ones joined to
 // another form the flow, and the rest sit in their lanes at the foot,
-// because a plan has to see the work nobody has connected yet too.
-// "Hide unconnected" narrows it to the chains alone, remembered per device.
+// because a plan has to see the work nobody has connected yet too. There
+// is no way to hide them any more: the "Unconnected" toggle was removed on
+// request, with the per-device key it kept.
 //
 // It is a Board page, so the toolbar above it narrows it like every other tab
 // (Project · Status · person · Find, through `scopeTasks`). A task the filter
@@ -35,11 +43,11 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { useTasks, useProjects, useAllActivities } from '../hooks/useTasks';
 import { useMemberProfiles } from '../hooks/useWorkspace';
 import { useWorkspaces, useActiveWorkspaceId } from '../hooks/useWorkspace';
-import { todayLocal, updateTask } from '../services/firebase';
+import { todayLocal, updateTask, addTask, softDeleteTask, notifyAssignment } from '../services/firebase';
 import { scopeTasks, scopeOf, blockedTaskIds, displayStatus } from '../services/boardScope';
 import {
-  buildGraph, layoutSwimlanes, neighbourhood, connectionUpdate, disconnectUpdates,
-  EDGE_KINDS, LINE_H, PAD, LANE_HEAD,
+  buildGraph, layoutSwimlanes, neighbourhood, connectionUpdate, disconnectUpdates, nextTaskDraft,
+  EDGE_KINDS, LINE_H, PAD, LANE_HEAD, LABEL_BASELINE,
 } from '../services/nodeGraph';
 import { taskRights } from '../services/mobileModel';
 import { friendlyError } from '../services/access';
@@ -48,13 +56,13 @@ import { useToast } from './Toast';
 import { avatarColor, avatarInitial } from './Avatar';
 import TaskEditor, { newTaskDraft } from './TaskEditor';
 import { PageActions, PageSubtitle } from './PageHeader';
+import InfoTip from './InfoTip';
 
 const ZOOMS = [0.5, 0.65, 0.8, 1, 1.2, 1.4];
 // A task is coloured by its own status (the four the board uses); the chip on
 // it still says Stuck when it is, so a late "Working on it" reads as both.
 const STATUS_FILL = { todo: 'todo', doing: 'doing', review: 'review', done: 'done' };
 const STATUS_KEYS = [['todo', 'Not started'], ['doing', 'Working on it'], ['review', 'In review'], ['done', 'Done']];
-const HIDE_KEY = 'task-monitor.node.hideUnconnected.v1';
 const AUTO_KEY = 'task-monitor.node.autoConnect.v1';
 
 // A per-device on/off. Only a departure from the default is stored, as '1'
@@ -79,6 +87,8 @@ function shortDue(ymd) {
 }
 const clip = (s, n) => (String(s || '').length > n ? `${String(s).slice(0, n - 1)}…` : String(s || ''));
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+// Case and accents ignored, so "resume" finds "Résumé".
+const fold = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
 
 // A pointer position in the graph's own units, whatever the zoom and scroll.
 function toSvg(svg, clientX, clientY) {
@@ -102,13 +112,11 @@ export default function SwimlaneView({ projectFilter = 'all', route = {} }) {
   const activeWs = useActiveWorkspaceId();
   const toast = useToast();
   // "New task" opens the editor on a task that does not exist yet, as on the
-  // WBS and the Gantt — creating one and editing one are one screen.
-  const [creating, setCreating] = useState(false);
+  // WBS and the Gantt — creating one and editing one are one screen. It holds
+  // the draft the editor opens on: a blank one from New, or one already placed
+  // after a task from the + pop-up's Add task.
+  const [creating, setCreating] = useState(null);
 
-  // Every task by default; hiding the unconnected is a choice, kept per device.
-  const [hideLoose, setHideLoose] = useDeviceToggle(HIDE_KEY, false);
-  const showLoose = !hideLoose;
-  const setShowLoose = useCallback((v) => setHideLoose((cur) => !(typeof v === 'function' ? v(!cur) : v)), [setHideLoose]);
   // The dotted date-order lines: a guide, off unless somebody switches it on here.
   const [autoConnect, setAutoConnect] = useDeviceToggle(AUTO_KEY, false);
   const [zoom, setZoom] = useState(1);
@@ -142,8 +150,8 @@ export default function SwimlaneView({ projectFilter = 'all', route = {} }) {
   }).canEdit, [userId, wsById, projectById]);
 
   const graph = useMemo(
-    () => buildGraph(inView, all, { includeUnlinked: showLoose, autoConnect }),
-    [inView, all, showLoose, autoConnect],
+    () => buildGraph(inView, all, { includeUnlinked: true, autoConnect }),
+    [inView, all, autoConnect],
   );
   // A lane is the person accountable: the task's first assignee, else the
   // first name typed for somebody outside the workspace, else Unassigned.
@@ -227,7 +235,7 @@ export default function SwimlaneView({ projectFilter = 'all', route = {} }) {
   // The menu closes on Escape or a press anywhere else, and takes focus when it opens.
   useEffect(() => {
     if (!menu) return undefined;
-    menuRef.current?.querySelector('button:not(:disabled)')?.focus({ preventScroll: true });
+    menuRef.current?.querySelector('input, button:not(:disabled)')?.focus({ preventScroll: true });
     const away = (ev) => { if (!menuRef.current?.contains(ev.target)) setMenu(null); };
     const key = (ev) => { if (ev.key === 'Escape') { ev.stopPropagation(); setMenu(null); } };
     document.addEventListener('pointerdown', away, true);
@@ -249,6 +257,39 @@ export default function SwimlaneView({ projectFilter = 'all', route = {} }) {
     } catch (err) {
       toast.error(friendlyError(err, failText));
     }
+  };
+  // The + pop-up's Add: a new task in this one's project, phase and lane,
+  // already waiting on it, so it lands on the flow directly under it.
+  const addAfter = async (from, title) => {
+    setMenu(null);
+    const draft = nextTaskDraft(from, title, activeWs);
+    let ref;
+    try {
+      ref = await addTask(userId, draft);
+    } catch (err) {
+      toast.error(friendlyError(err, 'That task could not be added. Please try again.'));
+      return;
+    }
+    toast.success(`Added ${q(draft)} after ${q(from)}.`, { undo: () => softDeleteTask(ref.id) });
+    // The owner is told, as when the editor assigns somebody — after the
+    // task is written, so a notice that fails never costs the task.
+    try {
+      await notifyAssignment({
+        task: { id: ref.id, title: draft.title, workspaceId: draft.workspaceId },
+        before: [], after: draft.assignedTo, byUserId: userId, byName: nameOf(userId),
+      });
+    } catch { /* the task is saved; a missed notice is not worth an error */ }
+  };
+  // The + pop-up's Add task: the editor, on a new task already placed after
+  // `from` — same project, phase and lane, waiting on it — with whatever was
+  // typed as its title. Nothing is written until the editor's Create task,
+  // which also tells the owner.
+  const composeAfter = (from, title) => {
+    setMenu(null);
+    setCreating({
+      ...newTaskDraft({ workspaceId: from.workspaceId || activeWs, projectId: from.projectId || '', phaseId: from.phaseId || '' }),
+      ...nextTaskDraft(from, title, activeWs),
+    });
   };
   const openEdgeMenu = (e, ev) => {
     ev.stopPropagation();
@@ -278,33 +319,40 @@ export default function SwimlaneView({ projectFilter = 'all', route = {} }) {
       <PageSubtitle>
         {plural(graph.inViewCount, 'task')} · {linkedShown} connected by {plural(statedLines, 'line')}
         {datedLines > 0 && <> + {datedLines} by date</>}
-        {graph.unlinkedCount > 0 && (showLoose
-          ? <> · {graph.unlinkedCount} not connected yet</>
-          : <> · {graph.unlinkedCount} not connected, hidden</>)}
+        {graph.unlinkedCount > 0 && <> · {graph.unlinkedCount} not connected yet</>}
         {graph.contextCount > 0 && <> · {graph.contextCount} outside your filter, shown faded</>}
       </PageSubtitle>
       <PageActions>
+        <button type="button" className="cmd cmd-primary" onClick={() => setCreating(newTaskDraft({ workspaceId: activeWs, projectId: projectFilter }))} aria-label="New task" title="New task">
+          <span className="cmd-icon">+</span>New
+        </button>
+        <span className="cmd-sep" aria-hidden="true" />
         <button type="button" role="switch" aria-checked={autoConnect}
           className={`nd-switch${autoConnect ? ' is-on' : ''}`}
           title="Draw dotted lines between the tasks of a project in the order their dates put them. Nothing is saved."
           onClick={() => setAutoConnect((v) => !v)}>
           <span className="nd-switch-track" aria-hidden="true"><span className="nd-switch-knob" /></span>
-          Auto-connect by date
+          Auto-connect
         </button>
-        <button type="button" className="cmd cmd-primary" onClick={() => setCreating(true)}>
-          <span className="cmd-icon">+</span>New task
-        </button>
-        {graph.unlinkedCount > 0 && (
-          <button type="button" className={`cmd${showLoose ? ' is-on' : ''}`} aria-pressed={showLoose}
-            onClick={() => setShowLoose((v) => !v)}>
-            {showLoose ? 'Hide' : 'Show'} unconnected ({graph.unlinkedCount})
-          </button>
-        )}
       </PageActions>
 
       {/* No card around it: the legend and the graph sit on the page itself. */}
       <div className="nd-panel">
         <div className="nd-head">
+          {/* How to read and wire the chart: one click away, not a paragraph
+              over it (/blueinnov-professional-design, rule 7). */}
+          <InfoTip label="How to use the swimlane" className="infotip-wide">
+            <span className="nd-hint">
+              <p>One column per person accountable, read top to bottom.</p>
+              <p>
+                Hover a task and drag the <span className="nd-hint-dot" aria-hidden="true" /> at its bottom onto
+                the task that comes next — or the one at its top onto the task that comes first. You choose what
+                the line means; click a line to remove it.
+              </p>
+              <p>Or click the + beside a hovered task to pick what comes after it, or add it if it does not exist yet.</p>
+              <p>Tasks with no connection wait in the tray on the right; connect one and it moves into its owner&rsquo;s lane.</p>
+            </span>
+          </InfoTip>
           <div className="nd-legend" aria-label="What the colours and lines mean">
             {STATUS_KEYS.map(([k, text]) => (
               <span key={k} className="nd-key"><span className={`sl-swatch fill-${k}`} />{text}</span>
@@ -328,14 +376,6 @@ export default function SwimlaneView({ projectFilter = 'all', route = {} }) {
           </div>
         </div>
 
-        {layout.nodes.length > 0 && (
-          <div className="nd-hint">
-            {statedLines === 0 && <><strong>No task here is connected to another yet.</strong> </>}
-            One column per person accountable, read top to bottom. Hover a task and drag the{' '}
-            <span className="nd-hint-dot" aria-hidden="true" /> at its bottom onto the task that comes next — or the one
-            at its top onto the task that comes first. You choose what the line means; click a line to remove it.
-          </div>
-        )}
         {layout.nodes.length === 0 ? (
           <div className="nd-empty">
             <div className="nd-empty-title">
@@ -346,9 +386,6 @@ export default function SwimlaneView({ projectFilter = 'all', route = {} }) {
                 Open a task, then <strong>Details → Dependencies &amp; relations</strong>, to say what it waits on,
                 what it blocks, what it is part of or what it relates to. Each one becomes a line here.
               </p>
-            )}
-            {graph.unlinkedCount > 0 && (
-              <button type="button" className="cmd" onClick={() => setShowLoose(true)}>Show the {graph.unlinkedCount} unconnected tasks</button>
             )}
           </div>
         ) : (
@@ -444,7 +481,7 @@ export default function SwimlaneView({ projectFilter = 'all', route = {} }) {
                     {...activateProps(() => { if (!justDragged) setEditing(t); }, { label: `Open ${label}` })}>
                     <title>{label}</title>
                     <rect className={`nd-box fill-${STATUS_FILL[t.status] || 'todo'}`} width={n.w} height={n.h} rx="12" />
-                    <text className="nd-title" x={n.w / 2} y={15 + 12.5} textAnchor="middle">
+                    <text className="nd-title" x={n.w / 2} y={LABEL_BASELINE} textAnchor="middle">
                       {n.lines.map((line, k) => <tspan key={k} x={n.w / 2} dy={k ? LINE_H : 0}>{line}</tspan>)}
                     </text>
                     {/* The connect dots: shown on hover, for a task this person may change. */}
@@ -456,13 +493,33 @@ export default function SwimlaneView({ projectFilter = 'all', route = {} }) {
                         <circle className="nd-handle-dot" cx={n.w / 2} cy={y} r="6.5" />
                       </g>
                     ))}
+                    {/* The +: what comes after this task — pick one or add one. */}
+                    {focus === n.id && !drag && canEdit(t) && (
+                      <g className="nd-add" aria-hidden="true"
+                        onPointerDown={(ev) => ev.stopPropagation()}
+                        onClick={(ev) => {
+                          ev.stopPropagation();
+                          setMenu({ type: 'add', fromId: n.id, x: n.x + n.w, y: n.y + n.h / 2 });
+                        }}>
+                        <title>Connect the next task, or add one</title>
+                        <circle className="nd-add-hit" cx={n.w} cy={n.h / 2} r="14" />
+                        <circle className="nd-add-dot" cx={n.w} cy={n.h / 2} r="9" />
+                        <path className="nd-add-plus" d={`M ${n.w - 4} ${n.h / 2} h 8 M ${n.w} ${n.h / 2 - 4} v 8`} />
+                      </g>
+                    )}
                   </g>
                 );
               })}
             </svg>
             {menu && (
-              <div ref={menuRef} className="nd-menu" role="group" aria-label="Connection">
-                {menu.type === 'connect' ? (
+              <div ref={menuRef} className={`nd-menu${menu.type === 'add' ? ' is-add' : ''}`} role="group"
+                aria-label={menu.type === 'add' ? 'Add the next task' : 'Connection'}>
+                {menu.type === 'add' ? (
+                  <AddMenu from={taskById[menu.fromId]} all={all} canEdit={canEdit} q={q}
+                    onConnect={(res, text) => write([res], text, 'That connection could not be saved. Please try again.')}
+                    onAdd={(title) => addAfter(taskById[menu.fromId], title)}
+                    onCompose={(title) => composeAfter(taskById[menu.fromId], title)} />
+                ) : menu.type === 'connect' ? (
                   <ConnectMenu first={taskById[menu.firstId]} second={taskById[menu.secondId]} all={all}
                     canEdit={canEdit} q={q} onCancel={() => setMenu(null)}
                     onPick={(res, text) => write([res], text, 'That connection could not be saved. Please try again.')} />
@@ -482,12 +539,74 @@ export default function SwimlaneView({ projectFilter = 'all', route = {} }) {
       )}
       {creating && (
         <TaskEditor
-          task={newTaskDraft({ workspaceId: activeWs, projectId: projectFilter })}
+          task={creating}
           projects={projects}
-          onClose={() => setCreating(false)}
+          onClose={() => setCreating(null)}
         />
       )}
     </div>
+  );
+}
+
+// The + pop-up: what comes after `from`. Type to find a task and pick it —
+// it is connected as coming after this one — or, when nothing has that name,
+// Add creates it. "Add task" beside the search box opens the task editor on
+// that new task instead, for one that needs more than a name. Empty, it
+// offers this project's open tasks. Enter takes the
+// first task you may connect, else Add.
+export function AddMenu({ from, all, canEdit, q, onConnect, onAdd, onCompose }) {
+  const [text, setText] = useState('');
+  if (!from) return null;
+  const needle = fold(text);
+  const pool = all.filter((t) => t.id !== from.id && (t.workspaceId || '') === (from.workspaceId || ''));
+  const found = needle
+    ? pool.filter((t) => fold(t.title).includes(needle))
+      .sort((a, b) => (fold(b.title).startsWith(needle) - fold(a.title).startsWith(needle))
+        || String(a.title || '').localeCompare(String(b.title || '')))
+    : pool.filter((t) => t.projectId === from.projectId && t.status !== 'done')
+      .sort((a, b) => String(a.title || '').localeCompare(String(b.title || '')));
+  const options = found.slice(0, 6).map((t) => {
+    const res = connectionUpdate(from, t, 'depends', all);
+    const error = res.error || (canEdit(t) ? null : 'You can view that task but not change it.');
+    return { t, res, error };
+  });
+  const title = text.trim();
+  // Add is offered only when the search finds nothing — a match is what you meant.
+  const canAdd = !!title && !found.length;
+  const connect = (o) => onConnect(o.res, `Connected: ${clip(from.title || 'this task', 40)} comes before ${clip(o.t.title || 'that task', 40)}.`);
+  const submit = (ev) => {
+    ev.preventDefault();
+    const first = options.find((o) => !o.error);
+    if (first && needle) connect(first);
+    else if (canAdd) onAdd(title);
+  };
+  return (
+    <form onSubmit={submit} className="nd-addform">
+      <div className="nd-menu-title">What comes after {q(from)}?</div>
+      <div className="nd-find-row">
+        <input type="search" className="nd-find" value={text} onChange={(ev) => setText(ev.target.value)}
+          placeholder="Find a task" aria-label="Find a task to connect" autoComplete="off" />
+        {/* The full editor, for a task that needs more than a name. */}
+        <button type="button" className="cmd nd-compose" onClick={() => onCompose(title)}
+          aria-label="Add a task after this one in the task editor" title="Add a task after this one in the task editor">
+          Add task
+        </button>
+      </div>
+      {options.map((o) => (
+        <button key={o.t.id} type="button" className="nd-menu-item" disabled={!!o.error}
+          title={o.error || undefined} onClick={() => connect(o)}>
+          {clip(o.t.title || 'Untitled task', 60)}
+          {o.error && <span className="nd-menu-why">{o.error}</span>}
+        </button>
+      ))}
+      {needle && !options.length && <p className="nd-menu-note">No task is called that yet.</p>}
+      {canAdd && (
+        <button type="button" className="cmd cmd-primary nd-addnew" onClick={() => onAdd(title)}
+          aria-label={`Add “${title}” as a new task after this one`}>
+          <span className="cmd-icon">+</span>Add {q({ title })}
+        </button>
+      )}
+    </form>
   );
 }
 

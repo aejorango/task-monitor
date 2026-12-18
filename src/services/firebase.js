@@ -35,6 +35,7 @@ import {
   increment,
   arrayUnion,
   arrayRemove,
+  Timestamp,
 } from 'firebase/firestore';
 import {
   getStorage,
@@ -58,6 +59,9 @@ import {
   inviteFields, inviteFor, normalizeEmail, revokeInviteFields, validateInvite,
 } from './invites';
 import { normalizeIcon } from './icons';
+import {
+  DRAFTS, PAIRING_TTL_MIN, connectionCode, draftToActivity, randomId, sealToken,
+} from './claudeConnector';
 import { attachmentPaths, orphanedPaths, safeFilename, uploadPath } from './uploadPaths';
 import { noticesForAssignment, noticesForComment, watchersOf } from './mentions';
 import {
@@ -84,6 +88,10 @@ const firebaseConfig = {
   messagingSenderId: import.meta.env.VITE_FIREBASE_SENDER_ID,
   appId: import.meta.env.VITE_FIREBASE_APP_ID,
 };
+
+// The two public values the Claude connector needs to sign in and reach
+// Firestore (they are in every page's JavaScript already; neither is a secret).
+export const FIREBASE_PUBLIC_CONFIG = { apiKey: firebaseConfig.apiKey, projectId: firebaseConfig.projectId };
 
 const app = initializeApp(firebaseConfig);
 // Try IndexedDB-backed offline persistence with multi-tab sync. Fall back
@@ -992,6 +1000,11 @@ export async function archiveProject(projectId) {
   return await updateProject(projectId, { archived: true });
 }
 
+/** The way back from archiveProject: the project is active again, as it was. */
+export async function unarchiveProject(projectId) {
+  return await updateProject(projectId, { archived: false });
+}
+
 export async function softDeleteProject(projectId) {
   return await updateProject(projectId, { deleted: true });
 }
@@ -1365,9 +1378,16 @@ export function subscribeToTasks(workspaceId, callback) {
 // ─── ACTIVITIES ─────────────────────────────────────────────────────────────
 
 export async function addActivity(userId, task, activity) {
-  if (!task.workspaceId) throw new Error('addActivity requires task.workspaceId');
   const batch = writeBatch(db);
+  stageActivity(batch, userId, task, activity);
+  return await batch.commit();
+}
 
+// The activity write and its counter bump, added to a batch the caller
+// commits — so accepting a Claude draft files the entry and closes the draft
+// in ONE commit (acceptActivityDraft) instead of two that could split.
+function stageActivity(batch, userId, task, activity) {
+  if (!task.workspaceId) throw new Error('addActivity requires task.workspaceId');
   const newActivity = doc(activitiesRef);
   batch.set(newActivity, {
     taskId:       task.id,
@@ -1399,8 +1419,7 @@ export async function addActivity(userId, task, activity) {
     lastActivityAt:   serverTimestamp(),
     updatedAt:        serverTimestamp(),
   });
-
-  return await batch.commit();
+  return newActivity;
 }
 
 export async function updateActivity(activityId, updates) {
@@ -2799,4 +2818,96 @@ export async function claimInvite(inviteId, currentUser) {
 
   await batch.commit();
   return { projectId: invite.projectId, alreadyMember: false };
+}
+
+// ─── Claude connector: pairing, devices, drafts ─────────────────────────────
+// The rules, the code format and the draft → activity mapping are the pure
+// services/claudeConnector.js; the Mac side is public/connector/.
+
+/**
+ * A one-time pairing for the connector: this person's refresh token,
+ * encrypted with a key that only goes into the returned code. Readable by id
+ * for PAIRING_TTL_MIN minutes; the connector deletes it once it has signed in.
+ */
+export async function createConnectorPairing(userId, origin) {
+  const token = auth.currentUser?.refreshToken;
+  if (!token) throw new Error('Sign in again, then press Connect.');
+  const id = randomId(16);
+  const { cipher, iv, secret } = await sealToken(token);
+  const expiresAt = Timestamp.fromMillis(Date.now() + PAIRING_TTL_MIN * 60 * 1000);
+  await setDoc(doc(db, 'connectorPairings', id), { userId, cipher, iv, expiresAt, createdAt: serverTimestamp() });
+  return { code: connectionCode({ origin, ...FIREBASE_PUBLIC_CONFIG, id, secret }), expiresAt: expiresAt.toMillis() };
+}
+
+/** The Macs this person has connected, live. */
+// Both connector listeners take `onError`: a refused listener is closed by
+// Firestore for good, and the hook that owns it has to ask again (see
+// subscribeWithRetry) — otherwise a page opened a minute before the rules
+// were published never sees the Mac it is waiting for.
+export function subscribeToConnectorDevices(userId, callback, onError) {
+  const q = query(collection(db, 'connectorDevices'), where('userId', '==', userId));
+  const failed = listenerError('connectorDevices', () => callback([]));
+  return onSnapshot(q, (snap) => {
+    callback(snap.docs.map((d) => ({ id: d.id, ...tsToIso(d.data()) })).filter((d) => !d.revoked));
+  }, (err) => { failed(err); onError?.(err); });
+}
+
+/** Disconnect: the connector reads `revoked` and stops writing. */
+export async function disconnectConnectorDevice(deviceId) {
+  return await updateDoc(doc(db, 'connectorDevices', deviceId), { revoked: true });
+}
+
+/** Drafts waiting for this person, live. Two equality filters: no index. */
+export function subscribeToActivityDrafts(userId, callback, onError) {
+  const q = query(collection(db, DRAFTS), where('userId', '==', userId), where('status', '==', 'pending'));
+  const failed = listenerError('activityDrafts', () => callback([]));
+  return onSnapshot(q, (snap) => {
+    callback(snap.docs.map((d) => ({ id: d.id, ...tsToIso(d.data()) })));
+  }, (err) => { failed(err); onError?.(err); });
+}
+
+/**
+ * Accept: the activity entry (with the task's counters) and the draft's new
+ * status in one commit. `edits` may change the hours, the text or the date.
+ */
+export async function acceptActivityDraft(userId, task, draft, edits = {}) {
+  const batch = writeBatch(db);
+  const ref = stageActivity(batch, userId, task, draftToActivity(draft, edits));
+  batch.update(doc(db, DRAFTS, draft.id), {
+    status: 'accepted', activityId: ref.id, taskId: task.id, decidedAt: serverTimestamp(),
+  });
+  await batch.commit();
+  return ref.id;
+}
+
+export async function discardActivityDraft(draftId) {
+  return await updateDoc(doc(db, DRAFTS, draftId), { status: 'discarded', decidedAt: serverTimestamp() });
+}
+
+/** Put a discarded draft back (the Undo on Discard). */
+export async function restoreActivityDraft(draftId) {
+  return await updateDoc(doc(db, DRAFTS, draftId), { status: 'pending', decidedAt: deleteField() });
+}
+
+/**
+ * "Always log work in this folder to this task": the same record the
+ * connector's link_folder tool writes, keyed so one folder has one link.
+ */
+export async function linkClaudeFolder(userId, folderPath, task) {
+  const path = String(folderPath || '').replace(/\/+$/, '');
+  if (!path) return;
+  const bytes = new TextEncoder().encode(`${userId}:${path}`);
+  const hash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-1', bytes)))
+    .map((b) => b.toString(16).padStart(2, '0')).join('');
+  await setDoc(doc(db, 'claudeFolders', hash), {
+    userId, path, taskId: task.id, taskTitle: task.title || '', projectId: task.projectId || null,
+    updatedAt: serverTimestamp(),
+  });
+}
+
+/** Firestore Timestamps → ISO strings, so a draft sorts and prints like the connector wrote it. */
+function tsToIso(data) {
+  const out = { ...data };
+  for (const [k, v] of Object.entries(out)) if (v instanceof Timestamp) out[k] = v.toDate().toISOString();
+  return out;
 }

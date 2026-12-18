@@ -43,13 +43,14 @@ test('a hub lands on its first tab', () => {
   });
 
   // The Board's strip reads Calendar → Gantt → Kanban, and the rail opens the
-  // WBS (asked for directly). Both halves matter; either alone is the bug —
+  // Calendar (asked for directly). Both halves matter; either alone is the bug —
   // the point of `landing` is that the strip's ORDER cannot move the home.
   const board = HUBS.find((h) => h.id === 'board');
   assert.deepEqual(board.tabs.map((t) => t.view),
     ['calendar', 'gantt', 'board', 'wbs', 'workload', 'swimlane']);
-  assert.equal(hubLanding('board'), 'wbs',
-    'reordering the strip must not move where the rail lands');
+  assert.equal(hubLanding('board'), 'calendar',
+    'the rail opens the Calendar (asked for directly), and says so explicitly');
+  assert.equal(board.landing, 'calendar', 'stated, so a reorder cannot move it');
   // An id nobody has is not a crash — it is the Dashboard.
   assert.equal(hubLanding('nope'), 'dashboard');
 });

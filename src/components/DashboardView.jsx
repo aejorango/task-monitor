@@ -11,42 +11,20 @@
 
 import { useState, useMemo } from 'react';
 import { useTasks, useProjects, useAllActivities, useAuth } from '../hooks/useTasks';
-import { displayStatus } from '../services/boardScope';
 import { useActiveWorkspaceId, useWorkspaces, useViewWorkspace } from '../hooks/useWorkspace';
 import { todayLocal, auth } from '../services/firebase';
-import { suggestNextTask } from '../services/anthropic';
 import { topThemes } from '../services/askAi';
-import { buildDigest } from '../services/askAiCore';
-import { buildStatusReport, statusReportFileBase } from '../services/statusReport';
-import ExportButton from './ExportButton';
-import { useAiStatus } from '../hooks/useAiStatus';
-import { useIsOperator } from '../hooks/useUserProfile';
-import { describeAiFailure } from '../services/errorMessages';
 import { activateProps } from '../hooks/useActivate';
-import { rateProjects, RAG_RANK, RAG_MEANING } from '../services/portfolio';
-import { PageActions, PageSubtitle } from './PageHeader';
-import Markdown from './Markdown';
-import LogTimeButton from './LogTimeButton';
+import { rateProjects } from '../services/portfolio';
+import { PageSubtitle } from './PageHeader';
 import TaskEditor from './TaskEditor';
-import TaskForm from './TaskForm';
 import WorkspaceEditor from './WorkspaceEditor';
-import Icon from './Icon';
+import WeekPanel from './WeekPanel';
+import ClaudeDraftsPanel from './ClaudeDraftsPanel';
+import InfoTip from './InfoTip';
 
 // Targets behind the capacity dial and the team-load bars. They are yardsticks,
 // not data — labelled as such wherever they are shown.
-/**
- * The three statuses as the board shows them. One list, so the legend across
- * the top of the Main board and the badge on each row can never disagree —
- * that is a `sbadge-<id>` class in App.css and nothing else.
- */
-const STATUS_LEGEND = [
-  { id: 'todo',  label: 'To do' },
-  { id: 'doing', label: 'Working on it' },
-  { id: 'review', label: 'In review' },
-  { id: 'done',  label: 'Done' },
-];
-const STATUS_LABEL = Object.fromEntries(STATUS_LEGEND.map((s) => [s.id, s.label]));
-
 // An activity's own completion status, as the "Recent activity" rail reads it.
 const RUN_TONE  = { completed: 'green', blocked: 'red', 'in-progress': 'amber', 'not-started': 'navy' };
 const RUN_LABEL = { completed: 'Completed', blocked: 'Blocked', 'in-progress': 'In progress', 'not-started': 'Not started' };
@@ -111,36 +89,15 @@ const PRIORITY_DOT = { high: 'var(--c-danger)', medium: 'var(--c-amber)', low: '
 
 export default function DashboardView({ projectFilter, navigate }) {
   const { userId } = useAuth();
-  const { isOperator } = useIsOperator(userId);
   const { tasks, loading: tasksLoading } = useTasks();
   const { projects, byId: projectById } = useProjects();
   const { activities, loading: actsLoading } = useAllActivities();
   const activeWorkspaceId = useActiveWorkspaceId();
-  const { workspaces, loading: wsLoading } = useWorkspaces();
+  const { loading: wsLoading } = useWorkspaces();
   const activeWorkspace = useViewWorkspace();
-  const { available: aiAvailable } = useAiStatus();
-
-  // The one document a manager asks for. Built on demand from the same digest
-  // the Ask AI page computes, so the report and the app can never disagree.
-  const buildStatusReportDoc = () => {
-    const digest = buildDigest({
-      tasks, projects, activities, workspaces,
-      memberProfiles: activeWorkspace?.memberProfiles || {},
-      activeWorkspaceId,
-    });
-    return buildStatusReport(digest, {
-      workspaceName: activeWorkspace?.name,
-      periodLabel: new Date().toLocaleDateString('en', { month: 'long', day: 'numeric', year: 'numeric' }),
-      narrative: aiOutput?.trim() || null,
-    });
-  };
 
   const [editingTask, setEditingTask] = useState(null);
-  const [aiOutput, setAiOutput] = useState('');
-  const [aiBusy, setAiBusy] = useState(false);
-  const [aiError, setAiError] = useState(null);
   const [creatingWorkspace, setCreatingWorkspace] = useState(false);
-  const [addingTask, setAddingTask] = useState(false);
 
   const today      = isoToday();
   const weekEnd    = addDaysIso(today, 5);
@@ -163,7 +120,6 @@ export default function DashboardView({ projectFilter, navigate }) {
 
   const tasksDueToday = filtered.filter((t) => t.status !== 'done' && t.plan?.endDate === today);
   const overdue       = filtered.filter((t) => t.status !== 'done' && t.plan?.endDate && t.plan.endDate < today);
-  const doneThisWeek  = filtered.filter((t) => t.status === 'done' && t.actual?.endDate && t.actual.endDate >= weekStart7 && t.actual.endDate <= today);
   const inProgress    = filtered.filter((t) => t.status === 'doing');
 
   const upcoming = filtered
@@ -203,30 +159,6 @@ export default function DashboardView({ projectFilter, navigate }) {
   }, [blockerActs, projectById, today]);
   const topTheme = useMemo(() => topThemes(blockerActs, 1)[0] || null, [blockerActs]);
   const blockedTaskIds = useMemo(() => new Set(blockerActs.map((a) => a.taskId)), [blockerActs]);
-
-  // ───── Action queue — overdue first, then due today ─────────────────────
-  const actionQueue = useMemo(() => {
-    const byPriority = (a, b) => {
-      const rank = { high: 0, medium: 1, low: 2 };
-      return (rank[a.priority] ?? 1) - (rank[b.priority] ?? 1);
-    };
-    const late = [...overdue].sort((a, b) => a.plan.endDate.localeCompare(b.plan.endDate) || byPriority(a, b));
-    const now  = [...tasksDueToday].sort(byPriority);
-    return [...late, ...now].slice(0, 8).map((t) => {
-      const lateDays = t.plan?.endDate && t.plan.endDate < today ? daysBetween(t.plan.endDate, today) : 0;
-      const inDoing  = t.status === 'doing' && t.actual?.startDate ? daysBetween(t.actual.startDate, today) : null;
-      let flag = null;
-      if (blockedTaskIds.has(t.id))        flag = { text: 'Blocked', tone: 'red' };
-      else if (inDoing != null && inDoing >= 5) flag = { text: `${inDoing}d in Doing`, tone: 'amber' };
-      return {
-        task: t,
-        isLate: lateDays > 0,
-        due: lateDays > 0 ? `${lateDays}d late` : 'today',
-        flag,
-        project: projectById[t.projectId] || null,
-      };
-    });
-  }, [overdue, tasksDueToday, today, blockedTaskIds, projectById]);
 
   // ───── Project health — done% against schedule elapsed% ─────────────────
   const projectsForFilter = projectFilter === 'all' ? projects : projects.filter((p) => p.id === projectFilter);
@@ -292,124 +224,6 @@ export default function DashboardView({ projectFilter, navigate }) {
                  : hour < 17 ? 'Good afternoon'
                  : hour < 21 ? 'Good evening' : 'Late night';
   const userFirst = auth.currentUser?.displayName?.split(' ')[0] || '';
-
-  const runAiSuggest = async () => {
-    setAiBusy(true);
-    setAiError(null);
-    setAiOutput('');
-    try {
-      setAiOutput(await suggestNextTask({ tasks: filtered, projects, today }));
-    } catch (err) {
-      // The error's own message is written for whoever has to fix it — a bridge
-      // address, a shell command, a raw upstream body. describeAiFailure keeps
-      // that for the console and hands back one plain sentence for the screen
-      // (BUG-020), unless the person reading it is the operator.
-      const { message, detail } = describeAiFailure(
-        err, 'The AI could not plan your day just now. Try again in a moment.',
-        { isOperator },
-      );
-      console.error('[ai] plan-my-day failed:', detail);
-      setAiError(message);
-    } finally {
-      setAiBusy(false);
-    }
-  };
-
-  // ───── The four tiles across the top ───────────────────────────────────
-  const flight = useMemo(() => {
-    const open = filtered.filter((t) => t.status !== 'done');
-    // "+4" against the same count a week ago — anything created in the last
-    // seven days that is still open. A delta with nothing behind it is left
-    // off rather than printed as a dash (see Tile).
-    const weekAgo = addDaysIso(today, -7);
-    const fresh = open.filter((t) => {
-      const created = t.createdAt?.toDate?.();
-      return created && isoOf(created) >= weekAgo;
-    }).length;
-    return {
-      total: open.length,
-      delta: fresh ? `+${fresh}` : null,
-      pct: filtered.length ? Math.round((open.length / filtered.length) * 100) : 0,
-      projects: new Set(open.map((t) => t.projectId).filter(Boolean)).size,
-    };
-  }, [filtered, today]);
-
-  const dueThisWeek = useMemo(() => {
-    const horizon = addDaysIso(today, 7);
-    const due = filtered.filter((t) => t.status !== 'done' && t.plan?.endDate && t.plan.endDate <= horizon);
-    return { total: due.length, unassigned: due.filter((t) => !(t.assignedTo || []).length).length };
-  }, [filtered, today]);
-
-  // ───── Main board — every item, grouped by its project ─────────────────
-  // The group header carries the project's RAG and its completion, which is
-  // what the separate "Project health" card used to carry; `rateProjects` is
-  // the same rating the Portfolio page uses, so two screens cannot disagree.
-  const [closedGroups, setClosedGroups] = useState({});
-  const toggleGroup = (id) => setClosedGroups((c) => ({ ...c, [id]: !c[id] }));
-
-  const boardGroups = useMemo(() => {
-    const healthOf = Object.fromEntries(projectHealth.map((h) => [h.project.id, h]));
-    const byProject = new Map();
-    filtered.forEach((t) => {
-      const key = t.projectId || '__none__';
-      if (!byProject.has(key)) byProject.set(key, []);
-      byProject.get(key).push(t);
-    });
-
-    const rank = { doing: 0, todo: 1, done: 2 };
-    return [...byProject.entries()]
-      .map(([id, own]) => {
-        const project = projectById[id] || null;
-        const h = healthOf[id] || null;
-        const done = own.filter((t) => t.status === 'done').length;
-        return {
-          id,
-          name: project?.name || 'No project',
-          color: project?.color || 'var(--c-text-muted)',
-          rag: h?.rag || 'IDLE',
-          pct: own.length ? Math.round((done / own.length) * 100) : 0,
-          rows: [...own]
-            // Overdue first, then what is being worked on, then the rest — the
-            // order the Action queue used to impose on its own smaller list.
-            .sort((a, b) => {
-              const lateA = a.status !== 'done' && a.plan?.endDate && a.plan.endDate < today ? 0 : 1;
-              const lateB = b.status !== 'done' && b.plan?.endDate && b.plan.endDate < today ? 0 : 1;
-              return lateA - lateB
-                || (rank[a.status] ?? 1) - (rank[b.status] ?? 1)
-                || String(a.plan?.endDate || '9999').localeCompare(String(b.plan?.endDate || '9999'));
-            })
-            .slice(0, 8)
-            .map((task) => {
-              const late = task.status !== 'done' && task.plan?.endDate && task.plan.endDate < today;
-              const ownerUid = (task.assignedTo || [])[0] || null;
-              return {
-                task,
-                done: task.status === 'done',
-                // Past its plan date a row reads Stuck, whatever column it
-                // is in — the same rule the board, the table, the WBS and the
-                // item page use (services/boardScope.js). The legend across
-                // the top still names the three real statuses.
-                ...(({ id, label }) => ({ statusId: id, statusLabel: label }))(
-                  displayStatus(task, blockedTaskIds, today),
-                ),
-                ownerUid,
-                ownerInitials: ownerUid ? initialsFor(memberProfiles[ownerUid], ownerUid) : '',
-                ownerFirst:    ownerUid ? firstNameFor(memberProfiles[ownerUid], ownerUid) : '',
-                late,
-                due: task.plan?.endDate
-                  ? (late ? `${daysBetween(task.plan.endDate, today)}d late` : shortDate(task.plan.endDate))
-                  : '—',
-                // A task's own percentage, not a guess: done is 100, and
-                // anything else uses the progress it actually carries.
-                pct: task.status === 'done' ? 100 : Math.max(0, Math.min(100, task.progress || 0)),
-              };
-            }),
-        };
-      })
-      // Worst project first, on the same ranking the Portfolio page uses.
-      .sort((a, b) => (RAG_RANK[a.rag] ?? 9) - (RAG_RANK[b.rag] ?? 9)
-        || String(a.name).localeCompare(String(b.name)));
-  }, [filtered, projectById, projectHealth, memberProfiles, blockedTaskIds, today]);
 
   // ───── Delivery pipeline — five stages of real work ────────────────────
   // Not a build pipeline: this app has no such thing, and inventing one would
@@ -516,108 +330,33 @@ export default function DashboardView({ projectFilter, navigate }) {
 
   return (
     <>
-      {/* ══ ZONE 1 · The numbers, on the title bar and five tiles ══════════
-          The hero this replaced was a greeting, a paragraph, a dial and four
-          pulse rows in a coloured slab that filled the fold before a single
-          task appeared. The Explorer mockup says the same things in a tile row
-          — and the greeting, the workspace and the commands belong to the page
-          chrome now, which every other page wears too. */}
+      {/* The greeting and the one-sentence brief sit behind the title's ⓘ.
+          The four counter tiles and the brief line under them were removed on
+          request (minimalism): the page opens straight onto My week. */}
       <PageSubtitle>
-        {greeting}{userFirst ? `, ${userFirst}` : ''} · {activeWorkspace.name} ·{' '}
-        {plural(memberUids.length || 1, 'member', 'members')} · {plural(projects.length, 'project', 'projects')}
+        {greeting}{userFirst ? `, ${userFirst}` : ''}. {brief}
       </PageSubtitle>
 
-      <PageActions>
-        <button className="cmd" onClick={() => setAddingTask((v) => !v)}>
-          <span className="cmd-icon"><Icon name="plus" size={14} /></span>
-          {addingTask ? 'Close quick add' : 'New task'}
-        </button>
-        {aiAvailable && (
-          <button className="cmd" onClick={runAiSuggest} disabled={aiBusy}>
-            <span className="cmd-icon"><Icon name="sparkles" size={14} /></span>
-            {aiBusy ? 'Thinking…' : 'Plan my day'}
-          </button>
-        )}
-        {/* Opens the logging FORM on the task it names — see LogTimeButton and
-            services/logTime.js (T-0122). */}
-        <LogTimeButton
-          tasks={filtered}
-          actionQueue={actionQueue}
-          inProgress={inProgress}
-          projectById={projectById}
-          projectFilter={projectFilter}
-          userId={userId}
-          className="cmd"
-        />
-        <ExportButton
-          build={buildStatusReportDoc}
-          baseName={statusReportFileBase(activeWorkspace?.name)}
-          kind="document"
-          label="Status report"
-          className="cmd"
-          title="A PDF or Word report of where every project stands, what is overdue and what is blocked"
-        />
-      </PageActions>
+      {/* No commands (on request): Plan and Report were removed. The status
+          report is in Reports → Library, and the AI's "what next" is in
+          Reports → Summary — the Dashboard only reads. */}
 
-      <div className="tiles">
-        <Tile
-          tone="navy" icon="◈" label="Items in flight" value={flight.total}
-          delta={flight.delta} bar={flight.pct}
-          sub={`across ${plural(flight.projects, 'project', 'projects')}`}
-        />
-        <Tile
-          tone="red" icon="!" label="Blocked" value={blockers.length}
-          bar={filtered.length ? Math.round((blockers.length / filtered.length) * 100) : 0}
-          sub={blockers.length ? `oldest ${plural(blockers[0].days, 'day', 'days')}` : 'nothing blocked'}
-        />
-        <Tile
-          tone="amber" icon="◷" label="Due this week" value={dueThisWeek.total}
-          bar={flight.total ? Math.round((dueThisWeek.total / flight.total) * 100) : 0}
-          sub={dueThisWeek.unassigned ? `${dueThisWeek.unassigned} unassigned` : 'all assigned'}
-        />
-        <Tile
-          tone="green" icon="✓" label="Throughput" value={doneThisWeek.length}
-          delta={`${hoursToday.toFixed(1)}h today`}
-          bar={Math.min(100, doneThisWeek.length * 10)}
-          sub="completed in the last 7 days"
-        />
-      </div>
+      {/* Work Claude did, waiting to be logged — only when there is some. */}
+      <ClaudeDraftsPanel />
 
-      {/* The brief is one sentence written from those very numbers — worth
-          keeping, not worth a slab. */}
-      {brief && <p className="db-brief-line">{brief}</p>}
-
-      {aiOutput && (
-        <div className="dash-card db-ai">
-          <div className="dash-card-head">
-            <h2 className="dash-card-title">Plan for today</h2>
-            <button className="btn btn-sm btn-ghost" onClick={() => setAiOutput('')}>Dismiss</button>
-          </div>
-          <Markdown src={aiOutput} />
-        </div>
-      )}
-      {aiError && (
-        <div className="auth-error" style={{ marginBottom: 16 }}>
-          <p className="auth-error-msg">{aiError}</p>
-        </div>
-      )}
-
-      {addingTask && (
-        <div className="db-quickadd">
-          <TaskForm projects={projects} projectFilter={projectFilter} />
-        </div>
-      )}
+      {/* My week — the seven day columns that were the Week tab. */}
+      <WeekPanel />
 
       {!hasAnyData && (
         <div className="dash-empty-hero">
-          <div className="dash-empty-hero-icon" style={{ background: activeWorkspace.color }}>
+          <div className="dash-empty-hero-icon">
             {activeWorkspace.icon || '◆'}
           </div>
           <h2 className="dash-empty-hero-title">
             "{activeWorkspace.name}" is ready for your first task
           </h2>
           <p className="dash-empty-hero-sub muted">
-            Add a task above to get started. You can attach it to a project, set a deadline,
+            Add your first task on the Board to get started. You can attach it to a project, set a deadline,
             break it into subtasks, and log activity as you make progress.
           </p>
           <div className="dash-empty-hero-actions">
@@ -629,98 +368,21 @@ export default function DashboardView({ projectFilter, navigate }) {
 
       {hasAnyData && (
         <>
-          {/* ══ Main board — every item, grouped by project ══════════════════
-              The Dashboard Explorer's centre panel. It replaced four separate
-              cards (Action queue, What's blocking us, Project health, Next 5
-              days) that each showed a slice of the same list: one table shows
-              the lot, and the group header carries the health the "Project
-              health" card used to carry on its own. */}
-          <section className="mboard">
-            <div className="mboard-head">
-              <h2 className="mboard-title">Main board</h2>
-              <span className="mboard-chip">grouped by project</span>
-              <div className="mboard-legend">
-                {STATUS_LEGEND.map((s) => (
-                  <span key={s.id} className={`sbadge sbadge-${s.id}`}>{s.label}</span>
-                ))}
-              </div>
-            </div>
-
-            <div className="mboard-cols">
-              <span />
-              <span>Item</span><span>Status</span><span>Owner</span><span>Due</span><span>Progress</span>
-            </div>
-
-            {boardGroups.length === 0 ? (
-              <p className="db-empty" style={{ padding: '26px 18px' }}>Nothing matches the current filter.</p>
-            ) : boardGroups.map((g) => (
-              <div key={g.id}>
-                <div
-                  className="mboard-group"
-                  {...activateProps(() => toggleGroup(g.id))}
-                  aria-expanded={!closedGroups[g.id]}
-                >
-                  <span className={`mboard-chev${closedGroups[g.id] ? '' : ' open'}`} aria-hidden="true">▸</span>
-                  <span className="mboard-group-name" style={{ color: g.color }}>{g.name}</span>
-                  <span className="mboard-group-count">{plural(g.rows.length, 'item', 'items')}</span>
-                  <span className={`ragchip ragchip-${g.rag.toLowerCase()}`} title={RAG_MEANING[g.rag]}>{g.rag}</span>
-                  <span className="mboard-group-pct">{g.pct}% complete</span>
-                </div>
-                {!closedGroups[g.id] && g.rows.map(({ task, ...r }, i) => (
-                  <div
-                    key={task.id}
-                    className={`mboard-row${i % 2 ? ' alt' : ''}`}
-                    {...activateProps(() => setEditingTask(task))}
-                  >
-                    <span className="mboard-rail" style={{ background: g.color }} aria-hidden="true" />
-                    <span className="mboard-cell">
-                      <span className={`mboard-check${r.done ? ' on' : ''}`} aria-hidden="true">{r.done ? '✓' : ''}</span>
-                    </span>
-                    <span className={`mboard-item${r.done ? ' done' : ''}`}>{task.title}</span>
-                    <span className="mboard-cell">
-                      <span className={`sbadge sbadge-${r.statusId}`}>{r.statusLabel}</span>
-                    </span>
-                    <span className="mboard-cell mboard-owner">
-                      {r.ownerUid
-                        ? <>
-                            <span className="mboard-av" style={{ background: avatarColorFor(r.ownerUid) }}>{r.ownerInitials}</span>
-                            <span className="mboard-owner-name">{r.ownerFirst}</span>
-                          </>
-                        : <span className="mboard-owner-none">Unassigned</span>}
-                    </span>
-                    <span className={`mboard-due${r.late ? ' late' : ''}`}>{r.due}</span>
-                    <span className="mboard-cell mboard-prog">
-                      <span className="mboard-track">
-                        <span
-                          className="mboard-fill"
-                          style={{ width: `${r.pct}%`, background: r.pct === 100 ? 'var(--c-done)' : g.color }}
-                        />
-                      </span>
-                      <span className="mboard-pct">{r.pct}%</span>
-                    </span>
-                  </div>
-                ))}
-              </div>
-            ))}
-          </section>
-
           {/* ══ Delivery pipeline + the right rail ═══════════════════════════ */}
           <div className="db-split">
             <section className="dcard">
               <div className="dcard-head">
                 <h2 className="dcard-title">Delivery pipeline</h2>
-                <span className={`pipe-chip${pipeline.healthy === pipeline.stages.length ? ' ok' : ''}`}>
-                  {pipeline.healthy} of {pipeline.stages.length} stages healthy
-                </span>
               </div>
-              <p className="dcard-sub">Items flowing through {activeWorkspace.name} right now.</p>
 
               <div className="stage-flow">
                 {pipeline.stages.map((st) => (
                   <div key={st.name} className={`stage stage-${st.tone}`}>
                     <div className="stage-name">{st.name}</div>
                     <div className="stage-count">{st.count}</div>
-                    <div className="stage-state">{st.state}</div>
+                    {/* Only a stage that needs attention says so; a word
+                        under every count was text nobody read. */}
+                    {(st.tone === 'red' || st.tone === 'amber') && <div className="stage-state">{st.state}</div>}
                   </div>
                 ))}
               </div>
@@ -774,8 +436,12 @@ export default function DashboardView({ projectFilter, navigate }) {
               </section>
 
               <section className="dcard">
-                <h2 className="dcard-title">Team utilization</h2>
-                <p className="dcard-sub">Against {WEEKLY_CAPACITY_H}h weekly capacity</p>
+                <div className="dcard-head">
+                  <h2 className="dcard-title">Team utilization</h2>
+                  <InfoTip label="About team utilization" align="end">
+                    <p>Hours logged this week against a {WEEKLY_CAPACITY_H}h weekly capacity.</p>
+                  </InfoTip>
+                </div>
                 {teamLoad.length === 0 ? (
                   <p className="db-empty">No members yet.</p>
                 ) : (

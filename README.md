@@ -61,7 +61,7 @@ that gate is enforced in the security rules, not just on screen.
 | Page | What it does |
 | --- | --- |
 | Dashboard | Today's work, what's overdue, what moved |
-| My Week | Everything assigned to you, from every workspace, laid out by day |
+| My week (Dashboard) | Everything assigned to you, from every workspace, laid out by day on the Overview |
 | Board | Kanban with drag-and-drop, swim-lanes by phase, tag filters, quick-add |
 | Task table | Every task as a report: pick the columns, group, sort, save the arrangement — and change many at once |
 | Activity Log | Every logged entry, sortable, with bulk actions and export |
@@ -667,7 +667,6 @@ sign-in — the fastest way to iterate on a component:
 | `/dev/log-time.html` | Every state of the Dashboard's "Log time" button, and the form behind it |
 | `/dev/due-chip.html` | A board card at every due state — overdue, today, this week, later, done |
 | `/dev/ai-off.html` | What each reader is told when AI is unavailable, operator and not |
-| `/dev/my-week.html` | My Week: the day grid, both rails, and what each drop writes |
 | `/dev/error-boundary.html` | The crash-recovery card (`?kind=chunk\|network`, `?scope=app`) |
 | `/dev/escape-key.html` | Who hears Escape: the real timer widget beside the five handlers it used to silence |
 | `/dev/gantt.html` | Gantt rows with every shape of plan (`?zoom=day\|week\|month`), and what a drag writes |

@@ -92,7 +92,7 @@ export default function WbsModal({ project, tasks: tasksProp, projects: projects
 
         {/* ── Overall progress bar ── */}
         <div className="wbs-progress-track">
-          <div className="wbs-progress-fill" style={{ width: `${pct}%`, background: project.color }} />
+          <div className="wbs-progress-fill" style={{ width: `${pct}%`, background: 'var(--c-accent)' }} />
         </div>
 
         {/* ── WBS tree ── */}
@@ -127,7 +127,7 @@ export default function WbsModal({ project, tasks: tasksProp, projects: projects
                   <span className="wbs-phase-label">{ph.name}</span>
                   <span className="muted small">{pDone}/{phaseTasks.length}</span>
                   <div className="wbs-mini-bar">
-                    <div style={{ width: `${pPct}%`, background: project.color }} />
+                    <div style={{ width: `${pPct}%`, background: 'var(--c-accent)' }} />
                   </div>
                   <span className="muted small" style={{ minWidth: 30, textAlign: 'right' }}>{pPct}%</span>
                 </div>

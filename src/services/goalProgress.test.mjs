@@ -100,3 +100,20 @@ test('done counts deliverables that are actually finished', () => {
   assert.equal(g.done, 1);
   assert.equal(g.total, 2);
 });
+
+test('hours: each linked project once, null when nothing is linked', async () => {
+  const { goalProgress } = await import('./goalProgress.js');
+  const stats = { a: { id: 'a', pct: 50, hours: 10.25 }, b: { id: 'b', pct: 0, hours: 2 } };
+  const goal = { deliverables: [{ projectIds: ['a'] }, { projectIds: ['a', 'b'] }] };
+  assert.equal(goalProgress(goal, stats).hours, 12.3, 'a counted once, rounded to one decimal');
+  assert.equal(goalProgress({ deliverables: [{ text: 'x' }] }, stats).hours, null);
+  assert.equal(goalProgress({ deliverables: [{ projectIds: ['b'] }] }, { b: { id: 'b', pct: 0 } }).hours, 0,
+    'a linked project with nothing logged is 0h, not a dash');
+});
+
+test('a deliverable carries its own projects’ hours, null when it links none', async () => {
+  const { deliverableProgress } = await import('./goalProgress.js');
+  const stats = { a: { id: 'a', pct: 40, hours: 3.25 }, b: { id: 'b', pct: 60, hours: 2 } };
+  assert.equal(deliverableProgress({ projectIds: ['a', 'b'] }, stats).hours, 5.3);
+  assert.equal(deliverableProgress({ projectIds: [] }, stats).hours, null);
+});

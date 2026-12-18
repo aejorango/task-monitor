@@ -93,7 +93,7 @@ test('the filters are in the tab row, drawn like the find box', () => {
   // Same field as the find box: background, border, radius and height.
   const fbx = css.slice(css.indexOf('\n.fbx {'), css.indexOf('}', css.indexOf('\n.fbx {')));
   const box = css.slice(css.indexOf('\n.findbox {'), css.indexOf('}', css.indexOf('\n.findbox {')));
-  for (const prop of ['background: var(--c-surface-2)', 'border: 1px solid var(--c-border)', 'border-radius: 8px', 'height: 32px']) {
+  for (const prop of ['background: var(--c-surface)', 'border: 1px solid var(--c-border)', 'border-radius: 4px', 'height: 32px']) {
     assert.ok(fbx.includes(prop) && box.includes(prop), `.fbx and .findbox must share ${prop}`);
   }
   for (const gone of ['.bt-pill', '.bt-face', '.bt-clear', '.bt-plain', 'saved-views-btn']) {
@@ -119,11 +119,12 @@ test('⌘K still opens the palette, and nothing is left in the DOM when it is sh
   assert.match(css, /\.palette \{/);
 });
 
-test('the tutorials are Dashboard → Tutorial, and the tour is still app-wide', () => {
-  // It was Settings → Tutorial until T-0158, when the page was rebuilt to the
-  // Dashboard Explorer's own Tutorial tab and moved to the hub that draws it.
+test('the tutorials are Settings → Tutorial, and the tour is still app-wide', () => {
+  // Settings → Tutorial, then Dashboard → Tutorial (T-0158), and back under
+  // Settings on request, beside Guide: help about the app sits with its settings.
   assert.ok(VIEW_REGISTRY.some((v) => v.id === 'tutorial'));
-  assert.equal(hubForView('tutorial')?.id, 'dashboard');
+  assert.equal(hubForView('tutorial')?.id, 'settings');
+  assert.equal(hubForView('how-to-use')?.id, 'settings');
   assert.match(read('src', 'App.jsx'), /route\.view === 'tutorial'/);
 
   // One overlay, mounted by the shell — it navigates between pages, so it

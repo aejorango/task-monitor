@@ -146,11 +146,11 @@ export default function CalendarView({ projectFilter, initialTagFilter, route = 
         Tasks on their <strong>plan end date</strong> · drag one to reschedule it
       </PageSubtitle>
       <PageActions>
-        <button className="cmd cmd-primary" onClick={() => setQuickAddOpen(true)}>
+        <button className="cmd cmd-primary" onClick={() => setQuickAddOpen(true)} aria-label="New task" title="New task">
           <span className="cmd-icon">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round"><line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" /></svg>
           </span>
-          New task
+          New
         </button>
       </PageActions>
 
@@ -201,11 +201,8 @@ export default function CalendarView({ projectFilter, initialTagFilter, route = 
         <DragOverlay>
           {activeDrag ? (
             <button
-              className="cal-task"
-              style={{
-                background: projectById[activeDrag.projectId]?.color || 'var(--c-text-3)',
-                opacity: 0.85,
-              }}
+              className={`cal-task cal-task-${activeDrag.status || 'todo'}`}
+              style={{ opacity: 0.85 }}
             >{activeDrag.title}</button>
           ) : null}
         </DragOverlay>
@@ -279,9 +276,8 @@ function DraggableCalTask({ task, project, onClick }) {
       ref={setNodeRef}
       {...listeners}
       {...attributes}
-      className={`cal-task cal-task-${task.status || 'todo'} ${task.status === 'done' ? 'done' : ''}`}
+      className={`cal-task cal-task-${task.status || 'todo'}`}
       style={{
-        '--task-color': project?.color || 'var(--c-text-3)',
         opacity: isDragging ? 0.3 : 1,
         touchAction: 'none',
       }}

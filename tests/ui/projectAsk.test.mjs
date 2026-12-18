@@ -242,7 +242,7 @@ test('the wording for "AI is off" is the shared one', () => {
 
 test('the panel is mounted on an existing project, not a new one', () => {
   const view = read('src', 'components', 'ProjectsView.jsx');
-  assert.match(view, /\{!isNew && \(\s*\n\s*<section className="pe-card">\s*\n\s*<h4 className="pe-sect">[^<]*<span className="pe-sect-mark">✦<\/span>Ask about this project/,
+  assert.match(view, /\{!isNew && \(\s*\n\s*<section className="pe-card">\s*\n\s*<h4 className="pe-sect">Ask about this project/,
     'a project with no tasks yet has nothing to be asked about');
   assert.match(view, /<ProjectAskPanel/);
 });

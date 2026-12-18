@@ -12,8 +12,9 @@
 
 export const VIEW_REGISTRY = [
   { id: 'ask-ai',         label: 'Ask AI',         icon: 'sparkles',  words: ['ask', 'ai', 'question'] },
-  { id: 'dashboard',      label: 'Dashboard',      icon: 'dashboard', words: ['home', 'today', 'overview'] },
-  { id: 'my-week',        label: 'My Week',        icon: 'calendar',  words: ['my week', 'mine', 'assigned to me', 'my tasks', 'plan', 'personal', 'week'] },
+  // The Dashboard carries the old My Week page's day columns now, so it
+  // carries its search words too — ⌘K for "my week" still lands on them.
+  { id: 'dashboard',      label: 'Dashboard',      icon: 'dashboard', words: ['home', 'today', 'overview', 'my week', 'mine', 'my tasks', 'week', 'personal'] },
   { id: 'projects',       label: 'Portfolio',      icon: 'projects',  words: ['projects', 'portfolio', 'phases', 'templates', 'health', 'rag', 'segment'] },
   { id: 'timeline',       label: 'Timeline',       icon: 'gantt',     words: ['timeline', 'roadmap', 'project spans', 'milestones', 'when'] },
   { id: 'board',          label: 'Kanban',         icon: 'board',     words: ['board', 'kanban', 'tasks', 'columns'] },
@@ -79,6 +80,9 @@ export const MOVED_VIEWS = {
   // Board → Node became Board → Swimlane: the same tasks and connections,
   // laid out in a column per person and read top to bottom.
   node: 'swimlane',
+  // My Week was removed as a tab on request; its seven day columns moved onto
+  // the Dashboard's Overview, so the old address opens them there.
+  'my-week': 'dashboard',
 };
 
 /** Where a view id should actually render — itself, unless it has moved. */
@@ -128,17 +132,17 @@ export const NAV_TARGETS = VIEW_REGISTRY.map(({ id, label, words }) => ({
 // the page back where Trash and Artifacts were before BUG-029 — reachable only
 // by someone who already knows the URL. `tests/ui/hubs.test.mjs` fails the build
 // on either.
+// Tab labels are ONE word where one word will do (/blueinnov-professional-design,
+// rule 10). The registry's own `label` keeps the longer name for ⌘K and the
+// error boundary, so search still finds "How to use" and "User management".
 export const HUBS = [
   {
     id: 'dashboard', label: 'Dashboard', icon: 'dashboard',
     tabs: [
       { view: 'dashboard', label: 'Overview' },
-      { view: 'my-week' },
       { view: 'goals' },
       { view: 'ask-ai' },
       { view: 'automations' },
-      { view: 'how-to-use', label: 'How to use' },
-      { view: 'tutorial' },
     ],
   },
   {
@@ -163,9 +167,9 @@ export const HUBS = [
     //
     // Kanban sits AFTER Gantt at Ace's request: the strip reads as the
     // schedule first (when the work is) and the board second (what state it is
-    // in). It is still where the rail lands, which is why `landing` is stated
-    // — see the field's note above.
-    landing: 'wbs',
+    // in). The rail opens the Calendar, the first tab (asked for directly); it
+    // is still stated, so a reorder of the strip cannot move it silently.
+    landing: 'calendar',
     tabs: [
       { view: 'calendar' },
       { view: 'gantt', label: 'Gantt' },
@@ -180,8 +184,8 @@ export const HUBS = [
     id: 'reports', label: 'Reports', icon: 'analytics',
     tabs: [
       { view: 'review', label: 'Summary' },
-      { view: 'table', label: 'Activity log' },
-      { view: 'work-performed', label: 'Work performed' },
+      { view: 'table', label: 'Activity' },
+      { view: 'work-performed', label: 'Work' },
       { view: 'timesheet' },
       { view: 'people' },
       { view: 'variance' },
@@ -203,9 +207,13 @@ export const HUBS = [
       { view: 'settings', label: 'Preferences' },
       { view: 'notifications' },
       { view: 'workspaces' },
-      { view: 'user-management', label: 'User management' },
-      { view: 'ai-data', label: 'AI & data' },
+      { view: 'user-management', label: 'Users' },
+      { view: 'ai-data', label: 'AI' },
       { view: 'trash' },
+      // Guide and Tutorial moved here from the Dashboard on request: help
+      // about the app sits with the app's own settings.
+      { view: 'how-to-use', label: 'Guide' },
+      { view: 'tutorial' },
     ],
   },
 ];

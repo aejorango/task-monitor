@@ -56,27 +56,32 @@ test('…and nothing renders them either', () => {
 
 /* ── 2. the mockup's own metrics ───────────────────────────────────────── */
 
-test('the card is the mockup’s card, to the pixel', () => {
-  assert.match(css, /\.bx-kc\s*\{[\s\S]*?border-radius:\s*14px/,   'radius 14px');
+test('the card is the mockup’s card, in the professional idiom', () => {
+  // Radius 8 and a hairline instead of a lifted shadow (/blueinnov-professional-design).
+  assert.match(css, /\.bx-kc\s*\{[\s\S]*?border-radius:\s*8px/,   'radius 8px');
+  assert.doesNotMatch(css.match(/^\.bx-kc \{[^}]*\}/m)[0], /box-shadow/, 'no lift');
   assert.match(css, /\.bx-kc\s*\{[\s\S]*?padding:\s*13px 14px 13px 16px/, 'the mockup’s asymmetric padding');
   assert.match(css, /\.bx-kc-title\s*\{[\s\S]*?font-size:\s*13px[\s\S]*?font-weight:\s*600/);
   assert.match(css, /\.bx-kc-title\s*\{[\s\S]*?line-height:\s*1\.35/);
-  assert.match(css, /\.bx-kc-rail\s*\{[\s\S]*?width:\s*3px/);
   assert.match(css, /\.bx-kc-prog\s*\{[\s\S]*?height:\s*5px/);
   assert.match(css, /\.bx-kc-due\s*\{[\s\S]*?font-size:\s*10\.5px/);
 });
 
-test('a status chip is a FILL with white text, not a soft tint', () => {
-  assert.match(css, /\.bx-st\s*\{[\s\S]*?font-size:\s*10\.5px[\s\S]*?font-weight:\s*700/);
-  assert.match(css, /\.bx-st\s*\{[\s\S]*?padding:\s*4px 10px[\s\S]*?border-radius:\s*5px/);
+test('a status is a coloured DOT and a grey word, never a saturated pill', () => {
+  // /blueinnov-professional-design: colour is a signal, so it is spent on an
+  // 8px dot; the word stays in the text colour where it is easy to read.
+  const st = css.match(/^\.bx-st \{[^}]*\}/m)[0];
+  assert.match(st, /font-size:\s*12px/);
+  assert.match(st, /font-weight:\s*400/);
+  assert.match(st, /padding:\s*0/, 'no pill');
+  assert.match(css, /\.bx-st::before \{[^}]*var\(--st-c/, 'the dot takes the status colour');
   for (const [cls, token] of [
     ['st-done', '--c-st-done'], ['st-doing', '--c-st-doing'],
     ['st-stuck', '--c-st-stuck'], ['st-review', '--c-st-review'],
   ]) {
     assert.match(css, new RegExp(`\\.bx-st\\.${cls}\\s*\\{[^}]*var\\(${token}\\)`), cls);
   }
-  // "Not started" is the one that is NOT a saturated fill.
-  assert.match(css, /\.bx-st\.st-todo\s*\{[^}]*var\(--c-st-idle\)[^}]*var\(--c-st-idle-ink\)/);
+  assert.match(css, /\.bx-st\.st-stuck\s*\{[^}]*var\(--c-danger-ink\)/, 'Stuck is the one word in red');
 });
 
 test('the solid chip colours are the mockup’s ST map, and have dark values', () => {
@@ -84,7 +89,7 @@ test('the solid chip colours are the mockup’s ST map, and have dark values', (
   assert.match(css, /--c-st-doing:\s*#e2892e/);
   assert.match(css, /--c-st-stuck:\s*#e2445c/);
   assert.match(css, /--c-st-review:\s*#1D7CC7/);
-  assert.match(css, /--c-st-idle:\s*#e6eaef/);
+  assert.match(css, /--c-st-idle:\s*#e0e0e0/);
   // Both dark blocks, every time — editing one is the commonest mistake here.
   const media = css.slice(css.indexOf('@media (prefers-color-scheme: dark)'));
   assert.match(media, /--c-st-done:/, 'the @media dark block');
@@ -93,59 +98,62 @@ test('the solid chip colours are the mockup’s ST map, and have dark values', (
 });
 
 test('the column head is the mockup’s four things in a row', () => {
-  assert.match(css, /\.bx-col-name\s*\{[\s\S]*?font-family:\s*var\(--font-display\)[\s\S]*?font-size:\s*13\.5px/);
-  assert.match(css, /\.bx-col-count\s*\{[\s\S]*?font-size:\s*11px[\s\S]*?font-weight:\s*800/);
+  assert.match(css, /\.bx-col-name\s*\{[\s\S]*?font-size:\s*14px[\s\S]*?font-weight:\s*600/);
+  assert.match(css, /\.bx-col-count\s*\{[\s\S]*?font-size:\s*11px[\s\S]*?font-weight:\s*600/);
   assert.match(css, /\.bx-col-dot\s*\{[\s\S]*?width:\s*10px/);
   assert.match(board, /className="bx-col-count"/);
-  assert.match(board, /\{wip\.limit != null && \(/,
+  assert.match(board, /\{count != null && wip\.limit != null && \(/,
     'no limit, no chip — a count with nothing to compare it to is not a policy');
 });
 
 /* ── 3. the structure Ace asked for ────────────────────────────────────── */
 
-test('the column headers are drawn ONCE, above the bands', () => {
-  // One <ColumnHead> loop outside the band loop, and none inside it.
-  const headLoop = board.match(/<div className="bx-cols"[\s\S]*?<\/div>/);
-  assert.ok(headLoop, 'the header row must exist');
-  assert.match(board, /COLUMNS\.map\(\(col\) => \(\s*<ColumnHead/,
-    'the heads are their own row, not repeated per band');
+test('one board: the four statuses across the width, no project list beside them', () => {
+  // The column of projects down the left was removed on request: the
+  // toolbar's Project menu beside the tabs is the one place a project is picked.
+  assert.doesNotMatch(board, /kb-projects|kb-proj\b|className="kb-proj/);
+  assert.doesNotMatch(css, /\.kb-proj/, 'its styles went with it');
+  assert.match(css, /\.kb \{ min-width: 0; \}/, 'min-width 0, so the columns cannot widen the shell');
+  // One head per status, inside its own column, derived from COLUMNS.
+  assert.match(board, /COLUMNS\.map\(\(col\) => \(\s*<div key=\{col\.id\} className="kb-col">\s*<ColumnHead/);
 });
 
-test('the FIRST band is open, the rest are not, and a shut band still counts', () => {
-  // Ace asked for the first band to open (T-0159). That makes the state
-  // three-valued — open / shut / nobody-has-said — and the whole rule lives in
-  // services/boardBands.js so the component cannot grow a second copy of it.
-  assert.match(board, /from '\.\.\/services\/boardBands'/);
-  assert.match(board, /isBandOpen\(expandedSegments, id, index\)/);
-  assert.ok(!/expandedSegments\[id\] === true/.test(board),
-    'the two-valued test is gone — it cannot express "nobody has said"');
-
-  // The trap: Collapse all must write explicit falses. `{}` means "nobody has
-  // said", and the default would reopen the first band immediately.
-  assert.match(board, /setExpandedSegments\(collapseAll\(bands\)\)/);
-  assert.match(board, /setExpandedSegments\(expandAll\(bands\)\)/);
-  assert.ok(!/setExpandedSegments\(\{\}\)/.test(board),
-    'Collapse all would visibly fail to collapse the first band');
-
-  assert.match(board, /\{!open && \(\s*<span className="bx-band-counts">/,
-    'a collapsed band must still print its per-column counts');
-  assert.match(board, /aria-expanded=\{open\}/);
+test('the columns are EMPTY until a project is picked', () => {
+  assert.match(board, /const shown = selectedProject \? filtered : \[\];/,
+    'nothing picked means nothing shown — not every task of every project');
+  assert.match(board, /className="kb-lane is-blank"/);
+  assert.match(board, /Pick a project in the Project menu above to see its tasks\./,
+    'a blank board has to say why it is blank');
+  // …and with nothing picked there is nothing to count either.
+  assert.match(board, /count=\{selectedProject \? shown\.filter/);
 });
 
-test('…and the rule itself is covered where it can be run, not just read', async () => {
-  const { isBandOpen, collapseAll } = await import('../../src/services/boardBands.js');
-  assert.equal(isBandOpen({}, 'a', 0), true);
-  assert.equal(isBandOpen({}, 'b', 1), false);
-  assert.equal(isBandOpen({ a: false }, 'a', 0), false, 'shutting the first band sticks');
-  assert.equal(isBandOpen(collapseAll([{ id: 'a' }]), 'a', 0), false);
+test('the picked project is the route’s, so the toolbar and every tab agree', () => {
+  // The board reads ?project and never sets it: the toolbar's menu does.
+  assert.match(board, /const selectedProject = projectFilter !== 'all' \? projectById\[projectFilter\] \|\| null : null;/);
+  assert.doesNotMatch(board, /navigate\(/, 'no second picker on the board');
+  assert.match(read('src', 'components', 'BoardToolbar.jsx'), /data-tutorial="project-picker"/,
+    'the tour points at the menu that does the picking');
 });
 
-test('the bands are projects across the portfolio and phases inside one project', () => {
-  assert.match(board, /if \(selectedProject\) \{/);
-  assert.match(board, /const bandIsPhase = !!selectedProject;/,
-    'a drop between bands must move the PHASE, never reassign the project');
-  assert.match(board, /never\s+the\s*\n\s*\/\/ project in the first/,
-    'and the reason has to be written down');
+test('projects are not drawn in their colours', () => {
+  assert.doesNotMatch(board, /project\?\.color|\.color \|\||background: band|proj-dot/,
+    'no project colour on the list, the card rail or the progress bar (on request)');
+  assert.doesNotMatch(board, /bx-kc-rail/);
+  const kbCss = css.slice(css.indexOf('.kb {'), css.indexOf('.kb-col {'));
+  assert.doesNotMatch(kbCss, /--c-proj|color: #|background: #/, 'the list is neutral tokens only');
+});
+
+test('the bands are gone with their module', () => {
+  assert.ok(!fs.existsSync(path.join(root, 'src', 'services', 'boardBands.js')),
+    'nothing renders a band any more');
+  assert.doesNotMatch(board, /from '\.\.\/services\/boardBands'|className="bx-band|expandedSegments/);
+  assert.doesNotMatch(css, /^\.bx-band/m);
+});
+
+test('a drop changes the status and nothing else', () => {
+  assert.match(board, /const targetStatus = e\.over\?\.id;/);
+  assert.doesNotMatch(board, /updateTask\(/, 'no phase or project moves on a drop');
 });
 
 test('there is no "+ Add item" and no permanently-open quick-add', () => {
@@ -163,7 +171,7 @@ test('no card, table row or outline row carries a tag chip any more', () => {
 /* ── 4. the other five tabs were ported too ────────────────────────────── */
 
 test('every ported tab uses the shared panel, not its own card', () => {
-  assert.match(css, /\.bx-panel\s*\{[\s\S]*?border-radius:\s*16px/);
+  assert.match(css, /\.bx-panel\s*\{[\s\S]*?border-radius:\s*8px/);
   assert.match(css, /\.bx-panel\s*\{[\s\S]*?box-shadow:\s*var\(--c-panel-shadow\)/);
 });
 
@@ -199,15 +207,17 @@ test('the tutorial was re-pointed with the markup', () => {
 
 const wbs = read('src', 'components', 'WBSView.jsx');
 
-test('the WBS keeps the mockup\u2019s three indents, to the pixel', () => {
+test('the WBS keeps the mockup\u2019s three levels, with the task set further in', () => {
   assert.match(css, /\.wbs-proj\s*\{[\s\S]*?padding:\s*12px 16px/);
   assert.match(css, /\.wbs-phase\s*\{[\s\S]*?padding:\s*9px 16px 9px 40px/);
-  assert.match(css, /\.wbs-item\s*\{[\s\S]*?padding:\s*8px 16px 8px 70px/);
-  assert.match(css, /\.wbs-proj-name\s*\{[\s\S]*?font-size:\s*13\.5px[\s\S]*?font-weight:\s*800/);
-  assert.match(css, /\.wbs-pname\s*\{[\s\S]*?font-size:\s*12\.5px[\s\S]*?font-weight:\s*700/);
-  assert.match(css, /\.wbs-ititle\s*\{[\s\S]*?font-size:\s*12\.5px[\s\S]*?font-weight:\s*600/);
+  assert.match(css, /\.wbs-item\s*\{[\s\S]*?padding:\s*8px 16px 8px 92px/,
+    'further in than the mockup\u2019s 70px, so a task cannot be read as a phase (on request)');
+  assert.match(css, /\.wbs-proj-name\s*\{[\s\S]*?font-size:\s*13\.5px[\s\S]*?font-weight:\s*600/);
+  assert.match(css, /\.wbs-pname\s*\{[\s\S]*?font-size:\s*12\.5px[\s\S]*?font-weight:\s*600/);
+  assert.match(css, /\.wbs-ititle\s*\{[\s\S]*?font-size:\s*12\.5px[\s\S]*?font-weight:\s*400/,
+    'a task title is regular weight; the phase above it stays 600');
   assert.match(css, /\.wbs-icode\s*\{[\s\S]*?width:\s*26px/);
-  assert.match(css, /\.wbs-badge\s*\{[\s\S]*?font-size:\s*9\.5px[\s\S]*?font-weight:\s*800/);
+  assert.match(css, /\.wbs-badge\s*\{[\s\S]*?font-size:\s*9\.5px[\s\S]*?font-weight:\s*600/);
 });
 
 test('the timeline the WBS used to carry is gone, with its zoom', () => {
@@ -235,12 +245,13 @@ test('\u2026and what it carried that exists nowhere else survived', () => {
   assert.match(wbs, /status: route\.statusFilter/, 'the Status menu filters the WBS');
 });
 
-test('a project name is darkened ink, never the raw brand colour', () => {
-  // #e2892e at 13.5px on a cream band is a smudge; the mockup carries a
-  // hard-coded pair for its two problem colours, color-mix does it for any.
-  assert.match(wbs, /function inkOf/);
-  assert.match(wbs, /color-mix\(in srgb, \$\{color\} 62%, var\(--c-text\)\)/);
-  assert.match(wbs, /style=\{\{ color: inkOf\(project\.color\) \}\}/);
+test('a project name is plain ink: the project is not painted on the outline', () => {
+  // /blueinnov-professional-design: colour is for meaning, and a project's
+  // colour means nothing on its own. The name, the badge and the phase number
+  // are all neutral; the status dots are the only colour in a row.
+  assert.match(wbs, /<span className="wbs-proj-name">/);
+  assert.match(wbs, /<span className="wbs-badge">WBS<\/span>/);
+  assert.doesNotMatch(wbs, /inkOf|project\.color/);
 });
 
 test('the WBS still prints the same status word as the board', () => {
@@ -252,4 +263,19 @@ test('the harness twin was rebuilt with it', () => {
   const shell = read('dev', 'shell.jsx');
   assert.doesNotMatch(shell, /wbsx-/, 'a stale twin is worse than none — it verifies the old design');
   assert.match(shell, /className="wbs-item"/);
+});
+
+test('a Swimlane node has no border at rest; a calendar chip is its status tint, never struck through', () => {
+
+  // On request: the node is its tint alone. Hover/focus still outline it.
+  assert.match(css, /\.nd-box\[class\*="fill-"\] \{ stroke: none; \}/);
+  assert.match(css, /\.nd-node:hover \.nd-box, \.nd-node\.is-focus \.nd-box \{ stroke: var\(--c-accent\)/);
+  // The calendar uses the same tints, so Done reads light green on both.
+  assert.match(css, /\.cal-task-done\s+\{ background: color-mix\(in srgb, var\(--c-st-done\) 15%, var\(--c-surface\)\)/);
+  assert.match(css, /\.cal-task-doing\s+\{ background: color-mix\(in srgb, var\(--c-st-doing\) 16%/);
+  assert.match(css, /\.cal-task-review\s+\{ background: color-mix\(in srgb, var\(--c-st-review\) 15%/);
+  assert.doesNotMatch(css, /\.cal-task\.done/);
+  assert.doesNotMatch(css, /text-decoration: line-through;\s*opacity: 0\.6/);
+  const cal = fs.readFileSync(path.join(root, 'src', 'components', 'CalendarView.jsx'), 'utf8');
+  assert.doesNotMatch(cal, /'done' \? 'done'/);
 });

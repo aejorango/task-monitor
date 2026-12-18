@@ -76,27 +76,26 @@ test('the page no longer writes a title of its own — the chrome draws it', () 
 const METRICS = [
   // hero: padding:18px 22px, radius 16, 9.5px/.11em eyebrow, 20px display line
   ['.htu-hero', /padding: 18px 22px/],
-  ['.htu-hero', /border-radius: 16px/],
+  ['.htu-hero', /border-radius: 8px/],
   ['.htu-hero-eyebrow', /font-size: 9\.5px/],
   ['.htu-hero-eyebrow', /letter-spacing: 0\.11em/],
   ['.htu-hero-line', /font-size: 20px/],
-  ['.htu-hero-line', /letter-spacing: -0\.015em/],
-  // the glow: right:-40px; top:-70px; 190px circle
-  ['.htu-hero-glow', /width: 190px/],
-  ['.htu-hero-glow', /top: -70px/],
+  ['.htu-hero-line', /letter-spacing: 0/],
+  // the glow is gone: the hero is a plain white panel (professional design)
+  ['.htu-hero-glow', /display: none/],
   // the card and its uppercase label
   ['.htu-card', /padding: 16px 18px/],
   ['.htu-lbl', /font-size: 9\.5px/],
   ['.htu-lbl', /letter-spacing: 0\.08em/],
   // the nesting: 14 / 12 / 10 radii, 11px padding, 9px badges
-  ['.htu-nest-ws', /border-radius: 14px/],
-  ['.htu-nest-proj', /border-radius: 12px/],
-  ['.htu-nest-item', /border-radius: 10px/],
+  ['.htu-nest-ws', /border-radius: 8px/],
+  ['.htu-nest-proj', /border-radius: 8px/],
+  ['.htu-nest-item', /border-radius: 4px/],
   ['.htu-nest-badge', /font-size: 9px/],
   ['.htu-nest-tick', /width: 16px/],
   // the loop: a 25px numeral in an 8px square, 12.5px title, 10px mono path
   ['.htu-loop-num', /width: 25px/],
-  ['.htu-loop-num', /border-radius: 8px/],
+  ['.htu-loop-num', /border-radius: 4px/],
   ['.htu-loop-title', /font-size: 12\.5px/],
   ['.htu-loop-where', /font-size: 10px/],
   ['.htu-loop-arrow', /width: 16px/],
@@ -144,8 +143,9 @@ test('the shortcuts panel lists only keys the app actually handles', () => {
 });
 
 test('the loop points at pages that exist', () => {
+  // Log points at the Board now: Log time left the Dashboard on request.
   const views = read('src', 'services', 'views.js');
-  for (const id of ['dashboard', 'board', 'analytics', 'review']) {
+  for (const id of ['board', 'analytics', 'review']) {
     assert.ok(view.includes(`view: '${id}'`), `the loop names ${id}`);
     assert.ok(views.includes(`'${id}'`), `${id} is in the registry`);
   }

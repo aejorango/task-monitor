@@ -1,13 +1,15 @@
-// src/components/MyWeekView.jsx — what I am doing this week, across everything.
+// src/components/WeekPanel.jsx — the Dashboard's week: seven day columns of
+// the tasks assigned to you, from every workspace you are in.
 //
-// The one screen somebody who runs several workspaces can leave open all day
-// (T-0131 / NEW-020). Seven day columns, an unscheduled rail to drag from and
-// an overdue rail that will not let last week's work disappear. Every card says
-// which workspace it came from, because the point is that they are mixed.
+// This was the My Week page (T-0131). Its tab was removed on request and the
+// day columns moved onto the Overview, where the rest of "what is my day" is.
+// The two rails beside the week (No date yet, Still open from before) did not
+// come with it: the Overview's alerts already name what is overdue, and the
+// Calendar is where an undated task is dragged onto a day.
 //
-// The bucketing is `services/myWeek.js` and what a drop writes is
-// `moveTaskToDay` in `services/workload.js` — the same module the Workload
-// grid uses, so a drop means one thing in this app.
+// The bucketing is still `services/myWeek.js`, and what a drop writes is still
+// `moveTaskToDay` in `services/workload.js`, reached through `useMyWeek` — so
+// a drop means one thing in this app, and a test can drive it.
 
 import { useState } from 'react';
 import {
@@ -18,24 +20,20 @@ import { useMyTasksAcrossWorkspaces } from '../hooks/useTasks';
 import { useMyWeek } from '../hooks/useMyWeek';
 import { useSettings } from '../hooks/useSettings';
 import { todayLocal } from '../services/firebase';
-import { weekTitle, UNSCHEDULED } from '../services/myWeek';
-import { DAY_UNSCHEDULED } from '../services/workload';
+import { weekTitle } from '../services/myWeek';
 import { useToast } from './Toast';
 import TaskEditor from './TaskEditor';
+import InfoTip from './InfoTip';
 import Icon from './Icon';
-import { PageActions, PageSubtitle } from './PageHeader';
 
 const PRIORITY_DOT = { high: 'var(--c-danger)', medium: 'var(--c-amber)', low: 'var(--c-emerald)' };
 
-export default function MyWeekView() {
+export default function WeekPanel() {
   const { tasks, loading, userId, workspaces } = useMyTasksAcrossWorkspaces();
   const { settings } = useSettings();
   const toast = useToast();
-
   const [editing, setEditing] = useState(null);
 
-  // The week, and what a drag inside it does. In the hook so a test can drive
-  // it — this page needs a live workspace before it renders anything at all.
   const { week, offset, goToWeek, dragging, onDragStart, onDragEnd, onDragCancel } =
     useMyWeek({ tasks, userId, workspaces, weekStart: settings.weekStart, toast });
 
@@ -46,41 +44,40 @@ export default function MyWeekView() {
     useSensor(KeyboardSensor),
   );
 
-  if (loading) return <p className="muted">Loading your week…</p>;
-
-  const title = weekTitle(week.week, todayLocal());
-
   return (
-    <div className="myweek">
-      <PageSubtitle>Assigned to you, from every workspace you are in · drag a task to another day</PageSubtitle>
-      <PageActions>
+    <section className="dcard myweek" aria-label="My week">
+      <div className="dcard-head myweek-head">
+        <h2 className="dcard-title">My week</h2>
+        <InfoTip label="About my week">
+          <p>
+            Tasks assigned to you, from every workspace you are in, on the day
+            they are due. Drag a task onto another day to move its date.
+          </p>
+        </InfoTip>
         <span className="myweek-nav">
           <button
             className="cmd"
             onClick={() => goToWeek((o) => o - 1)}
+            title="The week before this one"
             aria-label="The week before this one"
           >←</button>
-          <span className="myweek-title">{title}</span>
+          <span className="myweek-title">{weekTitle(week.week, todayLocal())}</span>
           <button
             className="cmd"
             onClick={() => goToWeek((o) => o + 1)}
+            title="The week after this one"
             aria-label="The week after this one"
           >→</button>
+          {offset !== 0 && (
+            <button className="cmd" onClick={() => goToWeek(0)} aria-label="Back to this week" title="Back to this week">
+              Today
+            </button>
+          )}
         </span>
-        {offset !== 0 && (
-          <button className="cmd" onClick={() => goToWeek(0)}>Back to this week</button>
-        )}
-      </PageActions>
+      </div>
 
-      {week.counts.total === 0 ? (
-        <div className="empty-state">
-          <div className="empty-state-icon">☀</div>
-          <p>Nothing is assigned to you {offset === 0 ? 'this week' : 'in that week'}.</p>
-          <p className="small">
-            Tasks show up here the moment somebody puts your name on one — in any
-            workspace you belong to.
-          </p>
-        </div>
+      {loading ? (
+        <p className="db-empty">Loading your week…</p>
       ) : (
         <DndContext
           sensors={sensors}
@@ -88,32 +85,11 @@ export default function MyWeekView() {
           onDragEnd={onDragEnd}
           onDragCancel={onDragCancel}
         >
-          <div className="myweek-rails">
-            <Rail
-              id={DAY_UNSCHEDULED}
-              title="No date yet"
-              hint="Drag one onto a day to schedule it"
-              tasks={week.unscheduled}
-              onOpen={setEditing}
-            />
-            {week.overdue.length > 0 && (
-              <Rail
-                id={null}
-                title={`Still open from before ${week.counts.overdue > 0 ? `(${week.counts.overdue})` : ''}`}
-                hint="Overdue — drag one onto a day to give it a new date"
-                tasks={week.overdue}
-                tone="danger"
-                onOpen={setEditing}
-              />
-            )}
-          </div>
-
           <div className="myweek-grid">
             {week.days.map((day) => (
               <DayColumn key={day.date} day={day} onOpen={setEditing} />
             ))}
           </div>
-
           <DragOverlay>
             {dragging && <TaskCard task={dragging} overlay />}
           </DragOverlay>
@@ -121,7 +97,7 @@ export default function MyWeekView() {
       )}
 
       {editing && <TaskEditor task={editing} onClose={() => setEditing(null)} />}
-    </div>
+    </section>
   );
 }
 
@@ -159,35 +135,6 @@ function DayColumn({ day, onOpen }) {
   );
 }
 
-/* ── A rail beside the week ────────────────────────────────────────────── */
-
-function Rail({ id, title, hint, tasks, tone, onOpen }) {
-  // The overdue rail has no id: you can drag OUT of it onto a day, but there is
-  // nothing sensible about dropping a task back into "overdue".
-  const droppable = useDroppable({ id: id || UNSCHEDULED, disabled: !id });
-  return (
-    <section
-      ref={id ? droppable.setNodeRef : undefined}
-      className={[
-        'myweek-rail',
-        tone ? `is-${tone}` : '',
-        id && droppable.isOver ? 'is-drop-target' : '',
-      ].filter(Boolean).join(' ')}
-    >
-      <header className="myweek-rail-head">
-        <span className="myweek-rail-title">{title}</span>
-        <span className="myweek-rail-count">{tasks.length}</span>
-      </header>
-      <p className="myweek-rail-hint">{hint}</p>
-      <div className="myweek-rail-body">
-        {tasks.length === 0
-          ? <p className="myweek-day-empty">Nothing here.</p>
-          : tasks.map((task) => <TaskCard key={task.id} task={task} onOpen={onOpen} />)}
-      </div>
-    </section>
-  );
-}
-
 /* ── A card ────────────────────────────────────────────────────────────── */
 
 function TaskCard({ task, onOpen, overlay = false }) {
@@ -215,10 +162,7 @@ function TaskCard({ task, onOpen, overlay = false }) {
         <span className="myweek-card-title">{task.title}</span>
       </div>
       <div className="myweek-card-meta">
-        <span
-          className="myweek-card-ws"
-          style={task.workspaceColor ? { '--ws-color': task.workspaceColor } : undefined}
-        >
+        <span className="myweek-card-ws">
           <Icon name="projects" size={11} /> {task.workspaceName}
         </span>
         {task.status === 'done' && <span className="badge badge-soft-success">Done</span>}

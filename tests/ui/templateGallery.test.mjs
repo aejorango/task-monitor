@@ -70,9 +70,9 @@ test('Enter in the name box creates it', () => {
 test('Projects offers the gallery, and leads with it on an empty account', () => {
   const src = fs.readFileSync(path.join(root, 'src', 'components', 'ProjectsView.jsx'), 'utf8');
   assert.match(src, /<TemplateGallery/);
-  assert.match(src, /◈ From a template/);
+  assert.match(src, /aria-label="New project from a template"[^>]*>Template</);
   const empty = src.slice(src.indexOf('No projects yet'), src.indexOf('No projects yet') + 900);
-  assert.match(empty, /◈ Start from a template/);
+  assert.match(empty, /Start from a template/);
   assert.match(empty, /Start from scratch/);
   assert.match(empty, /client project, product launch, audit/);
 });

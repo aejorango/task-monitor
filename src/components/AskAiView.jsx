@@ -9,7 +9,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTasks, useProjects, useAllActivities, useAllWorkspaceProjects, useAllWorkspaceTasks } from '../hooks/useTasks';
 import { useWorkspaces, useActiveWorkspaceId, useViewWorkspace } from '../hooks/useWorkspace';
-import { auth } from '../services/firebase';
 import Markdown from './Markdown';
 import NotebookPicker from './NotebookPicker';
 import { useKnowledgeStatus } from '../hooks/useKnowledgeStatus';
@@ -18,7 +17,7 @@ import {
 } from '../services/knowledge';
 import {
   SCOPES, THINKING, buildDigest, buildSuggestions, routeIntent, buildAnswer,
-  narrate, isAiAvailable, answerToText,
+  narrate, isAiAvailable,
   looksLikeAction, parseAction, applyAction,
 } from '../services/askAi';
 import { PageActions, PageSubtitle } from './PageHeader';
@@ -236,9 +235,6 @@ export default function AskAiView() {
     </>
   );
 
-  const user = auth.currentUser;
-  const initial = (user?.displayName || user?.email || '?')[0].toUpperCase();
-
   return (
     <div className="askai">
       <PageSubtitle>
@@ -249,8 +245,8 @@ export default function AskAiView() {
       </PageSubtitle>
       {hasThread && (
         <PageActions>
-          <button className="cmd" onClick={() => { setTurns([]); setDraft(''); seqRef.current = 0; }}>
-            ⟲ New thread
+          <button className="cmd" onClick={() => { setTurns([]); setDraft(''); seqRef.current = 0; }} aria-label="New thread" title="New thread">
+            New
           </button>
         </PageActions>
       )}
@@ -344,12 +340,6 @@ export default function AskAiView() {
             <Turn
               key={t.id}
               turn={t}
-              initial={initial}
-              isLast={i === turns.length - 1}
-              // The first answer of a thread is the full report; every
-              // follow-up is rendered compact so the transcript reads as a
-              // conversation rather than the same dashboard over and over.
-              isFirst={i === 0}
               aiOn={aiOn}
               onAsk={ask}
               onConfirm={confirmAction}
@@ -406,7 +396,10 @@ export default function AskAiView() {
 
 /* ── an answer from the user's own NotebookLM sources ────── */
 
-function NotebookAnswer({ nb, question, ms }) {
+// Read like a chat message: the answer as text, its sources as one quiet list
+// under it (an answer from documents is only as good as being able to check
+// them), and the tools as a row of plain words.
+function NotebookAnswer({ nb, question }) {
   const [rated, setRated] = useState(null);       // true | false | null
   const [copied, setCopied] = useState(false);
   const [saveState, setSaveState] = useState(null); // null | 'saving' | 'saved' | error string
@@ -420,7 +413,7 @@ function NotebookAnswer({ nb, question, ms }) {
 
   const copy = async () => {
     try {
-      await navigator.clipboard.writeText(`**Q: ${question}**\n\n${nb.answer}`);
+      await navigator.clipboard.writeText(nb.answer || '');
       setCopied(true);
       setTimeout(() => setCopied(false), 1600);
     } catch (err) { console.error(err); }
@@ -444,75 +437,54 @@ function NotebookAnswer({ nb, question, ms }) {
   };
 
   return (
-    <div className="askai-card askai-answer">
-      <div className="askai-answer-head">
-        <span className="askai-badge">My notebook</span>
-        <span className="askai-answer-meta">
-          {nb.notebookTitle || nb.notebookId}
-          {' · '}answered in {((nb.ms ?? ms ?? 0) / 1000).toFixed(1)}s
-          {nb.citations?.length ? ` · ${nb.citations.length} source${nb.citations.length === 1 ? '' : 's'}` : ' · no citations'}
-        </span>
-      </div>
-
-      <Markdown src={nb.answer || '_The notebook returned an empty answer._'} className="askai-answer-text markdown" />
+    <>
+      <Markdown src={nb.answer || '_The notebook returned an empty answer._'} className="askai-msg markdown" />
 
       {nb.citations?.length > 0 && (
-        <div className="askai-citations">
-          <div className="askai-detail-title">Sources</div>
-          <ol>
-            {nb.citations.map((c, i) => (
-              <li key={c.sourceId || `${c.title}-${i}`}>
-                {c.url
-                  ? <a className="link" href={c.url} target="_blank" rel="noreferrer noopener">{c.title}</a>
-                  : <span>{c.title}</span>}
-                {c.sourceId && <span className="muted small"> · {c.sourceId}</span>}
-              </li>
-            ))}
-          </ol>
-          <p className="muted small">
-            Open the notebook at{' '}
-            <a className="link" href="https://notebooklm.google.com" target="_blank" rel="noreferrer noopener">
-              notebooklm.google.com
-            </a>{' '}to read a source in full.
-          </p>
-        </div>
+        <ol className="askai-cites" aria-label="Sources">
+          {nb.citations.map((c, i) => (
+            <li key={c.sourceId || `${c.title}-${i}`}>
+              {c.url
+                ? <a className="link" href={c.url} target="_blank" rel="noreferrer noopener">{c.title}</a>
+                : <span>{c.title}</span>}
+            </li>
+          ))}
+        </ol>
       )}
 
-      <div className="askai-feedback">
-        <button className={`askai-fb ${rated === true ? 'on' : ''}`} onClick={() => rate(true)}>👍 Helpful</button>
-        <button className={`askai-fb ${rated === false ? 'on' : ''}`} onClick={() => rate(false)}>👎 Not helpful</button>
-        <button className="askai-fb" onClick={copy}>{copied ? '✓ Copied' : '⎘ Copy'}</button>
-        <button className="askai-fb" onClick={saveAsSource} disabled={saveState === 'saving'}>
-          {saveState === 'saving' ? 'Adding…' : saveState === 'saved' ? '✓ In notebook' : '＋ Save to notebook'}
+      <div className="askai-tools">
+        <span className="askai-tools-note">From {nb.notebookTitle || 'your notebook'}</span>
+        <button className={`askai-tool${rated === true ? ' on' : ''}`} onClick={() => rate(true)}>Helpful</button>
+        <button className={`askai-tool${rated === false ? ' on' : ''}`} onClick={() => rate(false)}>Not helpful</button>
+        <button className="askai-tool" onClick={copy}>{copied ? 'Copied' : 'Copy'}</button>
+        <button className="askai-tool" onClick={saveAsSource} disabled={saveState === 'saving'}>
+          {saveState === 'saving' ? 'Adding…' : saveState === 'saved' ? 'In notebook' : 'Save to notebook'}
         </button>
       </div>
       {saveState && saveState !== 'saving' && saveState !== 'saved' && (
         <p className="field-note is-error" role="alert">{saveState}</p>
       )}
-      {saveState === 'saved' && (
-        <p className="muted small">Added as a text source. Google processes it in the background.</p>
-      )}
-    </div>
+    </>
   );
 }
 
-/* ── one question + its answer ───────────────────────────── */
+/* ── one question + its answer, as a chat ────────────────── */
 
-function Turn({ turn, initial, isLast, isFirst, aiOn, onAsk, onConfirm, onCancel, tailRef }) {
+// A question is a bubble on the right; the answer is plain text on the left —
+// what was asked, answered, and nothing else. The metric strip, the item
+// table, "What I'd do next", "Based on" and the follow-up chips were removed on
+// request: they filled the thread with boxes nobody had asked for. Two things
+// stay because they are about whether to trust the answer — a search still
+// lists what it found (that IS the answer), and a failed grounding still says
+// so rather than passing for a clean one.
+function Turn({ turn, aiOn, onAsk, onConfirm, onCancel, tailRef }) {
   const a = turn.answer;
   const isSearch = typeof a?.key === 'string' && a.key.startsWith('search:');
-  // Follow-ups fold: the summary clamps to a couple of lines and "Based on"
-  // hides behind its own header. The opening answer stays fully open.
-  const foldable = !isFirst;
-  const [openAnswer, setOpenAnswer]   = useState(isFirst);
-  const [openSources, setOpenSources] = useState(isFirst);
-  const showItems = isFirst || isSearch;
-  const [helpful, setHelpful] = useState(false);
-  const [copied, setCopied]   = useState(false);
+  const [copied, setCopied] = useState(false);
 
-  const share = async () => {
+  const copy = async () => {
     try {
-      await navigator.clipboard.writeText(answerToText(turn.q, a));
+      await navigator.clipboard.writeText(a?.summary || '');
       setCopied(true);
       setTimeout(() => setCopied(false), 1600);
     } catch (err) { console.error('copy failed', err); }
@@ -522,202 +494,80 @@ function Turn({ turn, initial, isLast, isFirst, aiOn, onAsk, onConfirm, onCancel
     <div className="askai-turn" ref={tailRef}>
       <div className="askai-q-row">
         <div className="askai-q">{turn.q}</div>
-        <div className="askai-avatar user">{initial}</div>
       </div>
 
       <div className="askai-a-row">
-        <div className="askai-avatar ai"><SparkIcon size={18} /></div>
-        <div className="askai-a-body">
-          {turn.thinking && (
-            <div className="askai-card askai-thinking">
-              <span>{turn.thinkingLabel}</span>
-              <span className="askai-dots"><i /><i /><i /></span>
+        {turn.thinking && (
+          <div className="askai-thinking" role="status">
+            <span className="askai-dots" aria-hidden="true"><i /><i /><i /></span>
+            <span>{turn.thinkingLabel}</span>
+          </div>
+        )}
+
+        {turn.error && (
+          <p className="askai-msg askai-msg-error" role="alert">Could not answer that. {turn.error}</p>
+        )}
+
+        {turn.clarify && <p className="askai-msg">{turn.clarify}</p>}
+
+        {turn.proposal && !turn.applied && !turn.cancelled && (
+          <ProposalCard
+            proposal={turn.proposal}
+            applying={turn.applying}
+            onConfirm={() => onConfirm(turn)}
+            onCancel={() => onCancel(turn)}
+          />
+        )}
+
+        {turn.cancelled && !turn.applied && (
+          <p className="askai-msg">Cancelled — nothing was written.</p>
+        )}
+
+        {turn.applied && <ReceiptCard proposal={turn.proposal} receipt={turn.applied} />}
+
+        {turn.nb && <NotebookAnswer nb={turn.nb} question={turn.q} />}
+
+        {a && (
+          <>
+            <Markdown src={a.summary} className="askai-msg markdown" />
+
+            {isSearch && a.items?.length > 0 && (
+              <ul className="askai-matches">
+                {a.items.map((it, i) => (
+                  <li key={`${it.title}-${i}`}>
+                    {it.taskId ? (
+                      // A real <a> so it can be middle-clicked or copied.
+                      <a
+                        className="link"
+                        href={`#/board/${it.projectId || 'all'}`}
+                        onClick={(e) => { e.preventDefault(); openTask(it); }}
+                      >{it.title}</a>
+                    ) : it.title}
+                    {it.meta && <span className="askai-match-meta"> · {it.meta}</span>}
+                  </li>
+                ))}
+              </ul>
+            )}
+
+            {a.groundDegraded && (
+              <p className="field-note is-warning">Not grounded in your notebook: {a.groundDegraded}</p>
+            )}
+
+            <div className="askai-tools">
+              {a.grounding && (
+                <span
+                  className="askai-tools-note"
+                  title="Answered with material retrieved from your NotebookLM notebook"
+                >
+                  Grounded · {a.grounding.citations?.length || 0} source{(a.grounding.citations?.length || 0) === 1 ? '' : 's'}
+                </span>
+              )}
+              {!aiOn && <span className="askai-tools-note">Written from your data — AI is off</span>}
+              <button className="askai-tool" onClick={copy}>{copied ? 'Copied' : 'Copy'}</button>
+              <button className="askai-tool" onClick={() => onAsk(turn.q, turn.intent)}>Retry</button>
             </div>
-          )}
-
-          {turn.error && (
-            <div className="askai-card askai-error">
-              <strong>Could not answer that.</strong>
-              <span>{turn.error}</span>
-            </div>
-          )}
-
-          {turn.clarify && (
-            <div className="askai-card askai-answer">
-              <div className="askai-answer-head">
-                <span className="askai-badge" data-tone="amber">Need one more thing</span>
-              </div>
-              <p className="askai-answer-text">{turn.clarify}</p>
-            </div>
-          )}
-
-          {turn.proposal && !turn.applied && !turn.cancelled && (
-            <ProposalCard
-              proposal={turn.proposal}
-              applying={turn.applying}
-              onConfirm={() => onConfirm(turn)}
-              onCancel={() => onCancel(turn)}
-            />
-          )}
-
-          {turn.cancelled && !turn.applied && (
-            <div className="askai-card askai-answer askai-cancelled">
-              <p className="askai-answer-text">Cancelled — nothing was written.</p>
-            </div>
-          )}
-
-          {turn.applied && <ReceiptCard proposal={turn.proposal} receipt={turn.applied} />}
-
-          {turn.nb && <NotebookAnswer nb={turn.nb} question={turn.q} ms={turn.ms} />}
-
-          {a && (
-            <>
-              <div className={`askai-card askai-answer${foldable ? ' is-foldable' : ''}${openAnswer ? ' is-open' : ''}`}>
-                <div className="askai-answer-head">
-                  {foldable && (
-                    <button
-                      type="button"
-                      className="askai-fold"
-                      onClick={() => setOpenAnswer((v) => !v)}
-                      aria-expanded={openAnswer}
-                      aria-label={openAnswer ? 'Collapse this answer' : 'Expand this answer'}
-                    >›</button>
-                  )}
-                  <span className="askai-badge" data-tone={a.tone}>{a.badge}</span>
-                  <span className="askai-answer-meta">
-                    {a.aiUsed ? `answered in ${(turn.ms / 1000).toFixed(1)}s` : 'computed from your data'} · scope: {(turn.scope || 'everything').toLowerCase()}
-                  </span>
-                  {a.grounding && (
-                    <span className="askai-ground-badge" title="Answered with material retrieved from your NotebookLM notebook">
-                      ◇ grounded · {a.grounding.citations?.length || 0} source{(a.grounding.citations?.length || 0) === 1 ? '' : 's'}
-                    </span>
-                  )}
-                  {a.groundDegraded && (
-                    <span className="askai-ground-badge is-degraded" title={a.groundDegraded}>◇ not grounded</span>
-                  )}
-                </div>
-                <Markdown src={a.summary} className="askai-answer-text markdown" />
-                {a.groundDegraded && <p className="field-note is-warning">{a.groundDegraded}</p>}
-                {foldable && (
-                  <button type="button" className="askai-more" onClick={() => setOpenAnswer((v) => !v)}>
-                    {openAnswer ? 'Show less' : 'Show more'}
-                  </button>
-                )}
-              </div>
-
-              {/* The metric strip belongs to the opening answer only — on a
-                  follow-up it is four more cards saying much the same thing. */}
-              {isFirst && a.metrics?.length > 0 && (
-                <div className="askai-metrics">
-                  {a.metrics.map((m) => (
-                    <div key={m.label} className="askai-metric" data-tone={m.tone}>
-                      <div className="askai-metric-label">{m.label}</div>
-                      <div className="askai-metric-value">{m.value}</div>
-                      <div className="askai-metric-delta" data-tone={m.tone}>{m.delta}</div>
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              {/* The detail table is shown once per thread — except for a
-                  search, whose whole answer is the list of matches. */}
-              {(showItems || isSearch) && a.items?.length > 0 && (
-                <div className="askai-card askai-items">
-                  <div className="askai-items-head">
-                    <span className="askai-items-title">{a.itemsTitle}</span>
-                    <span className="askai-items-count">{a.items.length}</span>
-                  </div>
-                  {a.items.map((it, i) => {
-                    // A row that knows its task is a link into the Board —
-                    // a real <a> so it can be middle-clicked or copied.
-                    const Row = it.taskId ? 'a' : 'div';
-                    const rowProps = it.taskId
-                      ? {
-                          href: `#/board/${it.projectId || 'all'}`,
-                          className: 'askai-item is-link',
-                          onClick: (e) => { e.preventDefault(); openTask(it); },
-                          title: 'Open this task',
-                        }
-                      : { className: 'askai-item' };
-                    return (
-                      <Row key={`${it.title}-${i}`} {...rowProps}>
-                        <span className="askai-item-dot" style={{ background: it.dot }} />
-                        <div className="askai-item-body">
-                          <div className="askai-item-title">{it.title}</div>
-                          <div className="askai-item-meta">{it.meta}</div>
-                        </div>
-                        {typeof it.bar === 'number' && (
-                          <div className="askai-item-bar">
-                            <div className="askai-item-bar-fill" data-tone={it.tone} style={{ width: `${it.bar}%` }} />
-                          </div>
-                        )}
-                        <span className="askai-item-tag" data-tone={it.tone}>{it.tag}</span>
-                        {it.taskId && <span className="askai-item-go" aria-hidden="true">›</span>}
-                      </Row>
-                    );
-                  })}
-                </div>
-              )}
-
-              {a.actions?.length > 0 && (
-                <div className="askai-detail">
-                  <div className="askai-actions">
-                    <div className="askai-detail-title"><span className="askai-star">✦</span>What I'd do next</div>
-                    <ul>{a.actions.map((ac, i) => <li key={i}>{ac}</li>)}</ul>
-                  </div>
-                  <div className={`askai-card askai-sources${foldable ? ' is-foldable' : ''}${openSources ? ' is-open' : ''}`}>
-                    {foldable ? (
-                      <button
-                        type="button"
-                        className="askai-detail-title askai-fold-head"
-                        onClick={() => setOpenSources((v) => !v)}
-                        aria-expanded={openSources}
-                      >
-                        <span className="askai-fold" aria-hidden="true">›</span>Based on
-                        {!openSources && <span className="askai-fold-hint">{a.sources.length}</span>}
-                      </button>
-                    ) : (
-                      <div className="askai-detail-title">Based on</div>
-                    )}
-                    {(!foldable || openSources) && (
-                      <>
-                        <div className="askai-source-chips">
-                          {a.sources.map((s) => <span key={s} className="askai-source">{s}</span>)}
-                        </div>
-                        <div className="askai-feedback">
-                          <button className={`askai-fb ${helpful ? 'on' : ''}`} onClick={() => setHelpful((v) => !v)}>
-                            {helpful ? '✓ Thanks' : '👍 Helpful'}
-                          </button>
-                          <button className="askai-fb" onClick={share}>{copied ? '✓ Copied' : '↗ Share'}</button>
-                          <button className="askai-fb" onClick={() => onAsk(turn.q, turn.intent)}>⟲ Retry</button>
-                        </div>
-                      </>
-                    )}
-                  </div>
-                </div>
-              )}
-
-              {isLast && a.followUps?.length > 0 && (
-                <div className="askai-followups">
-                  <div className="askai-followups-label">Ask a follow-up</div>
-                  <div className="askai-followups-row">
-                    {a.followUps.map((f) => (
-                      <button
-                        key={f.label}
-                        className="askai-chip light"
-                        onClick={() => onAsk(f.q || f.label, f.key ? { key: f.key } : null)}
-                      >{f.label} →</button>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {!aiOn && (
-                <p className="askai-note small">Written from your data — AI narration is off for your account.</p>
-              )}
-            </>
-          )}
-        </div>
+          </>
+        )}
       </div>
     </div>
   );

@@ -96,15 +96,30 @@ let state = {
     { id: 'm-3', title: 'Leadership huddle', date: at(-2), attendees: 'Ace Jorango, Mr. Reyes', notes: 'Hiring plan for Q4.', decisions: '', actionItems: [] },
   ],
   goals: [
-    { id: 'g-1', title: 'Faster time-to-decision', kpi: '≤ 48h decisions', deliverables: [{ id: 'd1', title: 'Loan book live', projectIds: ['p-sblaf'] }, { id: 'd2', title: 'Partner intake', projectIds: ['p-api', 'p-sblaf'] }] },
-    { id: 'g-2', title: 'Zero-defect onboarding', kpi: '< 1% data errors', deliverables: [{ id: 'd3', title: 'Audit pack', projectIds: ['p-comp'] }] },
-    { id: 'g-3', title: 'Marketplace open', kpi: '3 partners', deliverables: [{ id: 'd4', title: 'Unwired', projectIds: [] }] },
+    { id: 'g-1', title: 'Faster time-to-decision', kpi: '≤ 48h decisions', deliverables: [{ id: 'd1', text: 'Loan book live', projectIds: ['p-sblaf'] }, { id: 'd2', text: 'Partner intake', projectIds: ['p-api', 'p-sblaf'] }] },
+    { id: 'g-2', title: 'Zero-defect onboarding', kpi: '< 1% data errors', deliverables: [{ id: 'd3', text: 'Audit pack', projectIds: ['p-comp'] }] },
+    { id: 'g-3', title: 'Marketplace open', kpi: '3 partners', deliverables: [{ id: 'd4', text: 'Unwired', projectIds: [] }] },
   ],
   notices: [
     { id: 'n-1', kind: 'mention', text: 'Mia mentioned you on “Migrate legacy loan records”', taskId: 't-1', read: false, at: secsAgo(95) },
     { id: 'n-2', kind: 'assignment', text: 'Rafael assigned you “Webhook retry policy doc”', taskId: 't-5', read: false, at: secsAgo(300) },
     { id: 'n-3', kind: 'automation', text: '“Overdue → tell owner” moved “KYC vendor MSA sign-off”', taskId: 't-2', read: true, at: secsAgo(60 * 26) },
   ],
+  // Claude connector: one Mac, and two sessions waiting to be logged — one
+  // that knows its task (its folder is linked) and one that has to ask.
+  devices: [{ id: 'dev-1', userId: ME, name: 'Ace’s MacBook Pro', lastSeenAt: new Date(Date.now() - 4 * 60000).toISOString(), revoked: false }],
+  drafts: [
+    { id: 'sess-a', userId: ME, status: 'pending', source: 'claude-code', folder: 'sblaf-migration', cwd: '/Users/ace/dev/sblaf-migration',
+      title: 'Map borrower IDs for the legacy import', prompt: 'Map the 2019 borrower IDs onto the new schema',
+      taskId: 't-1', date: T, hours: 1.4, activeMinutes: 84, untilTs: new Date(Date.now() - 20 * 60000).toISOString(),
+      summary: 'Mapped the 2019 borrower IDs onto the new schema; 14 records had no match and are listed in unmatched.csv for review.',
+      files: ['scripts/map-ids.mjs', 'data/unmatched.csv'] },
+    { id: 'sess-b', userId: ME, status: 'pending', source: 'claude-code', folder: 'partner-api', cwd: '/Users/ace/dev/partner-api',
+      title: '', prompt: 'Write the retry policy section for the webhook doc',
+      taskId: null, date: T, hours: 0.6, activeMinutes: 37, untilTs: new Date(Date.now() - 90 * 60000).toISOString(),
+      summary: 'Drafted the retry policy: 0/30/300 s backoff, signed bodies, and what a 4xx means.', files: [] },
+  ],
+  folders: [],
 };
 
 // Dependencies and relations, so Board → Node has a graph to draw: two chains
@@ -198,7 +213,8 @@ const HOOKS = {
 
 const VALUES = {
   db: null,
-  auth: { currentUser: { uid: ME, isAnonymous: false, displayName: 'Ace Jorango', email: 'ace@example.test', providerData: [] } }, storage: null, SUPERADMIN_EMAILS: [], ACTIVITY_PAGE_SIZE: 200, CAN_DELETE_FOREVER: false, FUNCTIONS_REGION: 'asia-southeast1' };
+  auth: { currentUser: { uid: ME, isAnonymous: false, displayName: 'Ace Jorango', email: 'ace@example.test', providerData: [] } }, storage: null, SUPERADMIN_EMAILS: [], ACTIVITY_PAGE_SIZE: 200, CAN_DELETE_FOREVER: false, FUNCTIONS_REGION: 'asia-southeast1',
+  FIREBASE_PUBLIC_CONFIG: { apiKey: 'harness-key', projectId: 'harness' } };
 
 const CALLS = {
   getActiveWorkspaceId: () => state.workspaceId,
@@ -253,6 +269,7 @@ const CALLS = {
   },
   async updateProject(id, updates) { set((s) => ({ ...s, projects: s.projects.map((x) => (x.id === id ? { ...x, ...updates } : x)) })); },
   async archiveProject(id) { set((s) => ({ ...s, projects: s.projects.map((x) => (x.id === id ? { ...x, archived: true } : x)) })); },
+  async unarchiveProject(id) { set((s) => ({ ...s, projects: s.projects.map((x) => (x.id === id ? { ...x, archived: false } : x)) })); },
   async addSegmentToWorkspace(wsId, name) {
     set((s) => ({ ...s, workspaces: s.workspaces.map((w) => (w.id === wsId ? { ...w, segments: [...(w.segments || []), { id: nid('sg'), name }] } : w)) }));
   },
@@ -276,6 +293,19 @@ const CALLS = {
     set((s) => ({ ...s, workspaces: s.workspaces.map((w) => (w.id === ws.id ? { ...w, acl: { ...w.acl, [uid]: role } } : w)) }));
   },
   async inviteToWorkspaceByEmail() {},
+  // Claude connector — the same effects firebase.js has, in memory.
+  async createConnectorPairing() {
+    return { code: 'tmc_eyJ2IjoxLCJvIjoiaGFybmVzcyJ9', expiresAt: Date.now() + 15 * 60000 };
+  },
+  async disconnectConnectorDevice(id) { set((s) => ({ ...s, devices: s.devices.map((d) => (d.id === id ? { ...d, revoked: true } : d)) })); },
+  async acceptActivityDraft(userId, t, draft, edits = {}) {
+    const hours = Number(edits.hours ?? draft.hours) || 0;
+    await CALLS.addActivity(userId, t, { date: edits.date || draft.date, comment: edits.summary ?? draft.summary, hoursSpent: hours });
+    set((s) => ({ ...s, drafts: s.drafts.map((d) => (d.id === draft.id ? { ...d, status: 'accepted', taskId: t.id } : d)) }));
+  },
+  async discardActivityDraft(id) { set((s) => ({ ...s, drafts: s.drafts.map((d) => (d.id === id ? { ...d, status: 'discarded' } : d)) })); },
+  async restoreActivityDraft(id) { set((s) => ({ ...s, drafts: s.drafts.map((d) => (d.id === id ? { ...d, status: 'pending' } : d)) })); },
+  async linkClaudeFolder(userId, path, t) { set((s) => ({ ...s, folders: [...s.folders, { userId, path, taskId: t.id }] })); },
   async notifyAssignment() {},
   async signOutUser() {},
 };
@@ -303,6 +333,8 @@ const SUBS = {
   subscribeToMyTasksAcrossWorkspaces: (ids, uid) => state.tasks.filter((t) => ids.includes(wsOf(t)) && (t.assignedTo || []).includes(uid)),
   subscribeToActivitiesAcrossWorkspaces: (ids, since) => state.activities.filter((a) => ids.includes(wsOf(a)) && (!since || a.date >= since)),
   subscribeToMyNotifications: () => state.notices,
+  subscribeToActivityDrafts: () => state.drafts.filter((d) => d.status === 'pending'),
+  subscribeToConnectorDevices: () => state.devices.filter((d) => !d.revoked),
 };
 
 // One answer per hook per store version, so a re-render that changed nothing
@@ -323,7 +355,9 @@ export const h = {
     log(name, args);
     if (CALLS[name]) return CALLS[name](...args);
     if (name.startsWith('subscribe') || name === 'onAuthChange') {
-      const cb = [...args].reverse().find((x) => typeof x === 'function');
+      // The data callback is the FIRST function: the connector's listeners
+      // take an onError after it, and handing it the data hid both panels.
+      const cb = args.find((x) => typeof x === 'function');
       const rest = args.filter((x) => typeof x !== 'function');
       const answer = SUBS[name] ? () => SUBS[name](...rest) : () => [];
       // A listener answers asynchronously, as Firestore's does.

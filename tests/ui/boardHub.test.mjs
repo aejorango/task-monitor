@@ -33,7 +33,7 @@ const BOARD_PAGES = {
 test('the Board hub holds its six tabs, schedule first', () => {
   // The Explorer draws Kanban first. Ace asked for it AFTER Gantt, so the
   // strip reads as the schedule (when the work is) and then the board (what
-  // state it is in). The rail still opens the Kanban — see `landing` in
+  // state it is in). The rail opens the Calendar — see `landing` in
   // services/views.js and the guard in tests/ui/hubs.test.mjs.
   const hub = HUBS.find((h) => h.id === 'board');
   assert.deepEqual(
@@ -223,23 +223,24 @@ test('the find box does not write a history entry per keystroke', () => {
 });
 
 test('the Kanban column beds are the theme\'s own, and answer dark mode', () => {
-  // Cloud beds since the deep-blue / light-blue theme (they were the mockup's
-  // warm cream); Done keeps its green tint, because that one is a meaning.
+  // One neutral grey for every bed (/blueinnov-professional-design): a
+  // column is a place, not a meaning, so it is not tinted.
   const css = read('src', 'App.css');
-  assert.match(css, /--c-col-todo:\s+#eef1f5/);
-  assert.match(css, /--c-col-doing:\s+#eff3f8/);
-  assert.match(css, /--c-col-done:\s+#e6ecdf/);
+  assert.match(css, /--c-col-todo:\s+#f5f5f5/);
+  assert.match(css, /--c-col-doing:\s+#f5f5f5/);
+  assert.match(css, /--c-col-done:\s+#f5f5f5/);
   // Both dark blocks — the media query AND the explicit override.
-  assert.equal((css.match(/--c-col-todo:\s+#1e2938/g) || []).length, 2,
+  assert.equal((css.match(/--c-col-todo:\s+#262626/g) || []).length, 2,
     'a token with one dark answer is a token that is wrong in the other theme');
 });
 
-test('the breadcrumb carries the count and the connection, as the mockup writes them', () => {
+test('the breadcrumb carries the connection, and no stuck count', () => {
   const shell = read('src', 'components', 'AppShell.jsx');
-  assert.match(shell, /crumb-chip stuck/);
   assert.match(shell, /crumb-live/);
-  assert.match(shell, /isStuck\(t, blocked, today\)/,
-    'the chip must use the hub\'s own definition, or it will disagree with the Stuck pill');
+  // The red "N stuck" chip was removed on request; Stuck stays reachable as an
+  // option of the Board's Status menu, so nothing it led to was lost.
+  assert.doesNotMatch(shell, /crumb-chip stuck|StuckChip/);
+  assert.match(read('src', 'components', 'BoardToolbar.jsx'), /Stuck/);
 });
 
 // ─── the Gantt is the mockup's chart, not the old day grid ──────────────────
@@ -279,7 +280,7 @@ test('the chart keeps the mockup\'s own metrics', () => {
   assert.match(block, /height: 44px/, 'the 44px row');
   assert.match(block, /height: 18px/, 'the 18px bar');
   assert.match(block, /font-size: 10px[\s\S]{0,120}letter-spacing: 0\.05em/, 'the ruler label');
-  assert.match(block, /\.gc-name \{[\s\S]*?font-size: 12px;[\s\S]*?font-weight: 600;/, 'the row title');
+  assert.match(block, /\.gc-name \{[\s\S]*?font-size: 12px;[\s\S]*?font-weight: 400;/, 'the row title, regular weight (on request)');
 });
 
 test('the ruler is proportional, so a bar lands on its own date', () => {
@@ -380,13 +381,14 @@ test('the segmented switch is a shared control, not a Gantt one-off', () => {
 });
 
 test('an item past its plan date is CALLED stuck, on every surface that names one', () => {
-  // The rule is one function. Five surfaces print a status; all five ask it,
-  // or the board and the dashboard end up arguing about the same task.
+  // The rule is one function. Every surface that prints a status asks it, or
+  // two pages end up arguing about the same task. (The Dashboard's Main board
+  // was one until it was removed on request.)
   const scope = read('src', 'services', 'boardScope.js');
   assert.match(scope, /export function displayStatus/);
   assert.match(scope, /label: 'Stuck'/);
 
-  for (const file of ['Board.jsx', 'WBSView.jsx', 'DashboardView.jsx']) {
+  for (const file of ['Board.jsx', 'WBSView.jsx']) {
     const src = read('src', 'components', file);
     assert.match(src, /displayStatus\(/, `${file} names a status without asking the one rule`);
   }

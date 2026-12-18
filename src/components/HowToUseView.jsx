@@ -1,4 +1,4 @@
-// src/components/HowToUseView.jsx — Dashboard → How to use (T-0156).
+// src/components/HowToUseView.jsx — Settings → Guide (T-0156; on the Dashboard until moved on request).
 //
 // The Dashboard Explorer's "How to use" tab, ported panel for panel: a navy
 // one-line hero, the data model drawn as NESTING, the loop as four numbered
@@ -200,7 +200,7 @@ const CHIP_PALETTE = ['htu-pal-0', 'htu-pal-1', 'htu-pal-2', 'htu-pal-3', 'htu-p
 // printed next to a thing you can click is a thing that should click.
 
 const FLOWS = [
-  { n: '1', title: 'Log',     where: 'Dashboard → Log time', view: 'dashboard' },
+  { n: '1', title: 'Log',     where: 'Board → a card’s Log', view: 'board' },
   { n: '2', title: 'Track',   where: 'Board → Kanban',       view: 'board' },
   { n: '3', title: 'Measure', where: 'Reports → Analytics',    view: 'analytics' },
   { n: '4', title: 'Report',  where: 'Reports → Summary',    view: 'review' },

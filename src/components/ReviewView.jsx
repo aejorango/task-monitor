@@ -402,8 +402,7 @@ export default function ReviewView() {
           <p className="db-empty" style={{ padding: '24px 18px' }}>Nothing to compare yet.</p>
         ) : byProject.map((r, i) => (
           <div key={r.id} className={`rtable-row${i % 2 ? ' alt' : ''}`}>
-            <span className="rtable-rail" style={{ background: r.color }} aria-hidden="true" />
-            <span className="rtable-name">
+                        <span className="rtable-name">
               <span className="mix-dot" style={{ background: r.color }} />
               <span className="rtable-name-text">{r.name}</span>
             </span>
@@ -414,7 +413,7 @@ export default function ReviewView() {
             </span>
             <span className="rtable-cell rtable-prog">
               <span className="rtable-track">
-                <span className="rtable-fill" style={{ width: `${r.pct}%`, background: r.color }} />
+                <span className="rtable-fill" style={{ width: `${r.pct}%`, background: 'var(--c-accent)' }} />
               </span>
               <span className="rtable-pct">{r.pct}%</span>
             </span>

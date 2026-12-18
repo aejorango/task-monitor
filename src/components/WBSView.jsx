@@ -50,19 +50,6 @@ function shortDate(iso) {
 const PRIO_LABEL = { high: 'High', medium: 'Med', low: 'Low' };
 const PRIO_CLASS = { high: 'p-high', medium: 'p-med', low: 'p-low' };
 
-/**
- * The project's colour as TEXT.
- *
- * The mockup carries a lookup for this — brand orange `#e2892e` prints as
- * `#8a5410` and green `#137a36` as `#0f5f2a` — because a 13.5px name in the
- * raw brand colour is a smudge on a cream band. `color-mix` toward the theme's
- * own text colour does the same job for ANY project colour a user picks, and
- * it flips correctly in dark mode, which a hard-coded pair cannot.
- */
-function inkOf(color) {
-  return color ? `color-mix(in srgb, ${color} 62%, var(--c-text))` : 'var(--c-text)';
-}
-
 export default function WBSView({ projectFilter, route = {} }) {
   const { tasks, loading: tasksLoading, userId } = useTasks();
   const { projects, loading: projectsLoading } = useProjects();
@@ -179,8 +166,8 @@ export default function WBSView({ projectFilter, route = {} }) {
         {tree.length} project{tree.length === 1 ? '' : 's'} · click a row for its activity log
       </PageSubtitle>
       <PageActions>
-        <button className="cmd cmd-primary" onClick={() => setQuickAddOpen(true)}>
-          <span className="cmd-icon">+</span>New task
+<button className="cmd cmd-primary" onClick={() => setQuickAddOpen(true)} aria-label="New task" title="New task">
+          <span className="cmd-icon">+</span>New
         </button>
       </PageActions>
 
@@ -214,8 +201,8 @@ export default function WBSView({ projectFilter, route = {} }) {
                   onClick={() => toggle(pKey)}
                 >
                   <span className="wbs-chev" aria-hidden="true">{pOpen ? '▾' : '▸'}</span>
-                  <span className="wbs-badge" style={{ background: project.color }}>WBS</span>
-                  <span className="wbs-proj-name" style={{ color: inkOf(project.color) }}>
+                  <span className="wbs-badge">WBS</span>
+                  <span className="wbs-proj-name">
                     {project.name}
                   </span>
                   <span className="wbs-count">
@@ -241,10 +228,6 @@ export default function WBSView({ projectFilter, route = {} }) {
                         <span className="wbs-chev" aria-hidden="true">{gOpen ? '▾' : '▸'}</span>
                         <span
                           className="wbs-pcode"
-                          style={{
-                            color: inkOf(project.color),
-                            background: `color-mix(in srgb, ${project.color || 'var(--c-text-3)'} 16%, transparent)`,
-                          }}
                         >{gi + 1}</span>
                         <span className="wbs-pname">{g.name}</span>
                         <span className="wbs-pcount">

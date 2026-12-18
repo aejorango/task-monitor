@@ -9,8 +9,10 @@
 // table of entries already logged — against a task the button had chosen
 // silently, naming it only in a `title` attribute a touch user never sees.
 //
-// The flow is LogTimeButton, which the Dashboard renders as one element; the
-// pure pick is covered in src/services/logTime.test.mjs.
+// The flow is LogTimeButton; the pure pick is covered in
+// src/services/logTime.test.mjs. The Dashboard stopped mounting it on request
+// (time is logged from the Board card now), so nothing renders it today — it
+// is kept, and tested, as the previous home of that button.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -203,9 +205,13 @@ test('the picker exists once, not once per page', () => {
   }
 });
 
-test('the Dashboard hero opens the form, and no longer the activities table', () => {
+test('the Dashboard no longer carries Log time — the Board card does', () => {
+  // Removed from the Dashboard on request: logging time is done on the Board,
+  // beside the task it is for. The card's Log opens the same form.
   const src = read('src', 'components', 'DashboardView.jsx');
-  assert.match(src, /<LogTimeButton/, 'the hero action is the real flow');
+  assert.doesNotMatch(src, /<LogTimeButton/);
+  const board = read('src', 'components', 'Board.jsx');
+  assert.match(board, /<ActivityLogger task=\{loggingTask\}/, 'the Board still logs time');
   // The read-only modal still has a home — clicking a task ROW opens it, which
   // is what it is for. What it must not be is the answer to "Log time".
   assert.doesNotMatch(src, /setViewingTask\(actionQueue\[0\]/,

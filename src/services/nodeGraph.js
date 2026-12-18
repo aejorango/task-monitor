@@ -46,13 +46,17 @@ export const CONNECT_KINDS = ['depends', 'part', 'related', 'duplicate'];
 // Geometry, in SVG units. A node has a fixed WIDTH and a capped label, so a
 // long title wraps instead of stretching the graph — the user's requirement.
 export const NODE_W = 220;
-export const LABEL_CHARS = 28;   // per line, at the 13px label size
+export const LABEL_CHARS = 30;   // per line, at the 12px label size
 export const LABEL_LINES = 3;    // then "…"
-export const LINE_H = 17;
+export const LINE_H = 15;
 // A node is its title and nothing else (on request): the status is its
-// colour, and the rest is in its tooltip and its editor.
-const NODE_TOP = 15;
-const NODE_FOOT = 13;
+// colour, and the rest is in its tooltip and its editor. Tightened on
+// request — 12px type and about 11px of space above and below it — so the
+// node is the size of its title rather than a padded card.
+const NODE_TOP = 10;
+const NODE_FOOT = 9;
+/** Where the first line's baseline sits inside a node. */
+export const LABEL_BASELINE = NODE_TOP + 10;
 export const GROUP_GAP = 48;     // between separate groups
 export const PAD = 28;
 
@@ -123,6 +127,29 @@ export function edgesOf(tasks = [], byId = {}) {
     if (e.kind === 'part' && out.has(`depends:${e.from}>${e.to}`)) out.delete(e.id);
   }
   return [...out.values()];
+}
+
+/**
+ * What comes after this task, as the Swimlane draws it: every task this one
+ * "comes before" — another task's dependsOn naming it, or a `blocks` link on
+ * it (the same claim, so a pair stated both ways counts once). Only what the
+ * tasks STATE: the dotted by-date lines are a guess and never named as the
+ * next step. Open ones first, by their planned date, then A–Z; finished ones
+ * are only counted, because a next step that is already done is not one.
+ */
+export function nextTasks(taskId, all = []) {
+  const live = all.filter((t) => t && t.id && !t.deleted);
+  const byId = Object.fromEntries(live.map((t) => [t.id, t]));
+  if (!taskId || !byId[taskId]) return { open: [], done: 0 };
+  const ids = new Set(edgesOf(live, byId)
+    .filter((e) => e.kind === 'depends' && e.from === taskId)
+    .map((e) => e.to));
+  const after = [...ids].map((id) => byId[id]);
+  const open = after
+    .filter((t) => t.status !== 'done' && !t.archived)
+    .sort((a, b) => String(sequenceDate(a) || '9999').localeCompare(String(sequenceDate(b) || '9999'))
+      || String(a.title || '').localeCompare(String(b.title || '')));
+  return { open, done: after.filter((t) => t.status === 'done').length };
 }
 
 /** The date a task sits at in its project's sequence: its planned start, else its due date. */
@@ -565,6 +592,26 @@ export function connectionUpdate(first, second, kind, all = []) {
   }
   const type = kind === 'related' ? 'related-to' : 'duplicate-of';
   return { taskId: first.id, updates: { links: [...links(first), { targetId: second.id, type }] }, undo: { links: links(first) } };
+}
+
+/**
+ * The task the Swimlane's + adds after `from`: the same workspace, project and
+ * phase, and the same person accountable — the first assignee, else the first
+ * name typed for somebody outside the workspace — so it lands in the same
+ * lane, directly under the task it came from, already waiting on it.
+ */
+export function nextTaskDraft(from, title, fallbackWorkspaceId = null) {
+  const owner = (from?.assignedTo || [])[0] || null;
+  const external = owner ? null : (from?.assignedToExternal || [])[0] || null;
+  return {
+    title: String(title || '').trim(),
+    workspaceId: from?.workspaceId || fallbackWorkspaceId,
+    projectId: from?.projectId || null,
+    phaseId: from?.phaseId || null,
+    assignedTo: owner ? [owner] : [],
+    assignedToExternal: external ? [external] : [],
+    dependsOn: from?.id ? [from.id] : [],
+  };
 }
 
 /**

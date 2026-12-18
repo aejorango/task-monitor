@@ -394,7 +394,7 @@ export default function GanttView({ projectFilter, initialTagFilter, route = {} 
           ) : (
             <>
               <p>No tasks with plan or actual dates yet.</p>
-              <p className="small">Click <strong>+ New task</strong> above, or add plan start/end dates to existing tasks.</p>
+              <p className="small">Click <strong>New</strong> above, or add plan start/end dates to existing tasks.</p>
             </>
           )}
         </div>
@@ -548,7 +548,6 @@ export default function GanttView({ projectFilter, initialTagFilter, route = {} 
               return (
                 <div key={`g-${entry.projectId || 'none'}-${i}`} className="gc-group">
                   <span className="gc-group-name">
-                    <span className="gc-dot" style={{ background: proj?.color || 'var(--c-text-muted)' }} />
                     {proj?.name || 'No project'}
                     <span className="gc-group-count">{entry.count}</span>
                   </span>
@@ -562,7 +561,6 @@ export default function GanttView({ projectFilter, initialTagFilter, route = {} 
               <GanttRow
                 key={entry.task.id}
                 task={entry.task}
-                project={projectById[entry.task.projectId]}
                 range={range}
                 dayWidth={dayWidth}
                 trackWidth={trackW}
@@ -650,7 +648,7 @@ export default function GanttView({ projectFilter, initialTagFilter, route = {} 
 // Exported for tests/ui/ganttMilestone.test.mjs and dev/gantt.html, which render
 // one row on its own — no Firestore, no sign-in, no whole timeline.
 export function GanttRow({
-  task, project, range, dayWidth, today, onClick,
+  task, range, dayWidth, today, onClick,
   alt = false, todayPct = null, trackWidth = 0, memberProfiles = {},
   // How a committed drag is saved. Defaults to the real write; dev/gantt.html
   // passes its own so the row can be driven with no Firestore behind it.
@@ -763,7 +761,10 @@ export function GanttRow({
   // track from the left in the project's colour and leaves the rest as a
   // tinted outline — one bar, not two stacked ones.
   const donePct = task.status === 'done' ? 100 : Math.min(100, Math.max(0, task.progress || 0));
-  const color = project?.color || 'var(--c-doing)';
+  // No project colour on a Gantt row at all — not on the bar, not as a dot
+  // (removed on request): the project band above the rows already says whose
+  // they are. The bar is the one brand blue (/blueinnov-professional-design).
+  const barColor = 'var(--c-accent)';
 
   // Clamp the bar to the window it is drawn in. A period filter moves the
   // range's start forward, so a task that began before it has a NEGATIVE
@@ -789,7 +790,6 @@ export function GanttRow({
   return (
     <div className={`gc-row${alt ? ' alt' : ''}`}>
       <div className="gc-label" onClick={handleLabelClick}>
-        <span className="gc-dot" style={{ background: color }} />
         <span className="gc-name" title={task.title}>{task.title}</span>
         {owner && <Avatar id={owner.id} name={owner.name} photo={owner.photo} size={20} />}
       </div>
@@ -806,8 +806,8 @@ export function GanttRow({
               left: drawLeft,
               width: drawWidth,   // a floor is `min-width` in CSS, in one place
               // The tinted bed and its outline, in the project's own colour.
-              background: `color-mix(in srgb, ${color} 15%, transparent)`,
-              boxShadow: `inset 0 0 0 1px color-mix(in srgb, ${color} 38%, transparent)`,
+              background: `color-mix(in srgb, ${barColor} 12%, transparent)`,
+              boxShadow: `inset 0 0 0 1px color-mix(in srgb, ${barColor} 30%, transparent)`,
               cursor: drag?.mode === 'move' ? 'grabbing' : 'grab',
             }}
             onPointerDown={(e) => startDrag(e, 'move')}
@@ -819,7 +819,7 @@ export function GanttRow({
               className="gc-fill"
               style={{
                 width: `${donePct}%`,
-                background: task.status === 'done' ? 'var(--c-done)' : color,
+                background: task.status === 'done' ? 'var(--c-done)' : barColor,
               }}
             />
             <div className="gc-handle gc-handle-r" onPointerDown={(e) => startDrag(e, 'resize-right')} />
@@ -860,12 +860,14 @@ function PageHeader({ onNewTask, exportProps, tagState, onClearTag }) {
         Plan against actual · drag a plan bar to move or resize it
       </PageSubtitle>
       <PageActions>
-        {exportProps && <ExportButton {...exportProps} className="cmd" />}
+        {/* Create first, then output (rule 8). */}
         {onNewTask && (
-          <button className="cmd cmd-primary" onClick={onNewTask}>
-            <span className="cmd-icon">+</span>New task
+          <button className="cmd cmd-primary" onClick={onNewTask} aria-label="New task" title="New task">
+            <span className="cmd-icon">+</span>New
           </button>
         )}
+        {onNewTask && exportProps && <span className="cmd-sep" aria-hidden="true" />}
+        {exportProps && <ExportButton {...exportProps} className="cmd" />}
       </PageActions>
     </>
   );

@@ -136,8 +136,8 @@ export default function MessagesView() {
         {unreadCount > 0 && <> · <strong>{unreadCount} unread</strong></>}
       </PageSubtitle>
       <PageActions>
-        <button className="cmd cmd-primary" onClick={() => setNewChatOpen(true)}>
-          <span className="cmd-icon">+</span>New chat
+<button className="cmd cmd-primary" onClick={() => setNewChatOpen(true)} aria-label="New chat" title="New chat">
+          <span className="cmd-icon">+</span>New
         </button>
       </PageActions>
 

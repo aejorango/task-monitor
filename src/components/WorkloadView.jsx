@@ -33,6 +33,7 @@ import { PageActions, PageSubtitle } from './PageHeader';
 import { Tile } from './DashboardView';
 import TaskEditor from './TaskEditor';
 import Avatar from './Avatar';
+import InfoTip from './InfoTip';
 
 const CAP = DEFAULT_CAPACITY_HOURS;
 const fmt = (n) => `${Math.round((Number(n) || 0) * 10) / 10}h`;
@@ -166,7 +167,29 @@ export default function WorkloadView({ projectFilter = 'all', route = {}, naviga
         <section className="wl-card">
           <div className="wl-head">
             <span className="wl-title">Workload · {weekLabel(days)}</span>
-            <span className="wl-cap">cap {CAP}h a person</span>
+            {/* The working, one click away (/blueinnov-professional-design,
+                rule 7): a chart people are asked to trust has to show how it
+                was worked out — but it does not have to print it on every visit. */}
+            <InfoTip label="How these numbers are worked out" className="infotip-wide">
+              <span className="wl-how-title">How these numbers are worked out</span>
+              <dl className="wl-how-list">
+                <dt>Planned</dt>
+                <dd>
+                  Every task whose plan touches this week, finished or not. Its estimate is spread evenly over the
+                  weekdays (Mon–Fri) from its start to its due date, and this week takes the share of those days that
+                  fall inside it — a 20h task planned across two weeks puts 10h in each. A task with only a due date
+                  counts in full on that day. A task shared by several people is split evenly between them. A task
+                  with no estimate is counted at {HOURS_PER_TASK}h and marked <em>assumed</em>, because a full bar
+                  built out of assumptions is worse than no bar.
+                </dd>
+                <dt>Actual</dt>
+                <dd>The hours logged with a date in this week (Log time on a task), counted for the person who logged them.</dd>
+                <dt>Capacity</dt>
+                <dd>{CAP}h per person per week. Holidays and leave are not known to the app, so they are not taken off.</dd>
+                <dt>Not counted</dt>
+                <dd>Tasks with no dates belong to no week; each person&rsquo;s breakdown says how many of theirs there are.</dd>
+              </dl>
+            </InfoTip>
           </div>
 
           <div className="wl-rows">
@@ -302,28 +325,6 @@ export default function WorkloadView({ projectFilter = 'all', route = {}, naviga
         </section>
       )}
 
-      {/* The working, always on the page: a chart people are asked to trust
-          has to show how it was worked out. */}
-      <section className="wl-how" aria-label="How these numbers are worked out">
-        <div className="wl-how-title">How these numbers are worked out</div>
-        <dl className="wl-how-list">
-          <dt>Planned</dt>
-          <dd>
-            Every task whose plan touches this week, finished or not. Its estimate is spread evenly over the
-            weekdays (Mon–Fri) from its start to its due date, and this week takes the share of those days that
-            fall inside it — a 20h task planned across two weeks puts 10h in each. A task with only a due date
-            counts in full on that day. A task shared by several people is split evenly between them. A task
-            with no estimate is counted at {HOURS_PER_TASK}h and marked <em>assumed</em>, because a full bar
-            built out of assumptions is worse than no bar.
-          </dd>
-          <dt>Actual</dt>
-          <dd>The hours logged with a date in this week (Log time on a task), counted for the person who logged them.</dd>
-          <dt>Capacity</dt>
-          <dd>{CAP}h per person per week. Holidays and leave are not known to the app, so they are not taken off.</dd>
-          <dt>Not counted</dt>
-          <dd>Tasks with no dates belong to no week; each person&rsquo;s breakdown says how many of theirs there are.</dd>
-        </dl>
-      </section>
 
       {editing && <TaskEditor task={editing} projects={projects} onClose={() => setEditing(null)} />}
     </>

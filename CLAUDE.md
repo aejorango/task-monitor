@@ -2,7 +2,84 @@
 
 A personal **project-management suite** for Ace. Originally a task monitor; now
 extended with projects + phases, drag-and-drop kanban, table view, Gantt chart,
-and a professional Linear-inspired theme.
+and a professional, Outlook-style theme.
+
+## The look: `/blueinnov-professional-design`
+
+**Every UI change follows the skill in
+`docs/skills/blueinnov-professional-design/`** (SKILL.md and
+`references/tokens.css`). Read it before styling anything. The short version:
+a plain grey-and-white interface, small calm type (14px body, 20px/600 page
+titles, weights 400 and 600 only, one system face, `"Segoe UI"` first), and
+colour spent only on **one** filled deep-blue button per view and on status
+signals. A status is an 8px coloured dot beside a grey word (`.bx-st`,
+`.sbadge`), never a saturated pill; a project's colour is a dot, never a
+fill, a rail or a bar; selection is the
+pale `--c-accent-soft` tint with ink text, never an inverted navy row.
+Controls are 32px with 4px radii, panels 8px with a hairline and no shadow,
+and destructive buttons are outlined red, except the confirm dialog's own
+Delete (`.btn-danger-solid`), where it is the single emphasis. When a mockup
+disagrees with the skill, the skill wins on look and the mockup on structure.
+
+**Only what matters is on screen; the rest is one hover away.** An
+explanation, a legend or a page's own statistics line sits behind an ⓘ —
+`components/InfoTip.jsx`: hover or focus shows it, a click pins it (touch has
+no hover), Escape or a click elsewhere closes it. Its content is always in the
+DOM (`hidden` while shut), so a portal can target it and a test can find it.
+The page header puts `<PageSubtitle>` **inside the title's ⓘ** — no view
+changed, and the ⓘ hides itself when a page has nothing to say. The Projects
+table's legend and the Workload's "How these numbers are worked out" are ⓘs
+too, and the rail's switcher no longer prints a member count. **Commands are one word** ("New", "Log",
+"Plan", "Report", "Template"), the full phrase in `aria-label` and `title`,
+**grouped** create · plan · output with a `.cmd-sep` divider between groups.
+`Log time · <task>` keeps the task on the face, as a muted, truncated
+`.cmd-target` — see the "Naming a button's target" pitfall. Hub tabs are one
+word where one word is clear (Guide, Activity, Work, Users, AI) — that is
+`HUBS` only; `VIEW_REGISTRY`'s labels, which ⌘K searches, are unchanged.
+**A row of tiles scrolls, it never wraps** (`.tiles`, the Ask AI
+suggestions): one line, `overflow-x: auto`, snapping to a tile.
+
+**The Dashboard is a reading page, not a workbench** (on request). Its
+Overview has **no commands at all**: **New** (the quick-add) and **Log
+time · <task>** were removed, because both act on a task and the Board is where
+tasks are — the toolbar's "+ New item" and each card's Log; then **Plan** and
+**Report** went too. The status report is built in **Reports → Library** (same
+`buildStatusReport`), and the AI's "what to do next" is **Reports → Summary**'s
+AI assist (same `suggestNextTask`), so neither was stranded. `LogTimeButton` is
+still in the tree and still tested, but nothing mounts it. The Overview's
+**Main board** was removed too (its `.mboard-*` CSS and harness twin with it),
+and in its place is **My week** (`components/WeekPanel.jsx`): the seven day
+columns that were the **Week** tab, whose page (`MyWeekView`) was deleted and
+whose address forwards here through `MOVED_VIEWS`. The two rails beside the
+week (No date yet, Still open from before) did not come: overdue work is in
+the Overview's alerts, and an undated task is dragged onto a day on the
+Calendar. **Guide and Tutorial are Settings tabs** now, after Trash — help
+about the app sits with its settings. **The Overview opens straight onto My
+week**: the four counter tiles (Items in flight · Blocked · Due this week ·
+Throughput) and the brief line under them were removed on request; the brief
+sentence is behind the title's ⓘ with the greeting. The panels below are
+quiet too — no "N of 5 stages healthy" chip, a stage prints its state word
+only when it is red or amber, and the capacity note is an ⓘ. `Tile` stays
+exported: Projects and Reports still use it.
+
+**Projects → Portfolio draws no icons** (on request): no icon before a
+project's name, none on Group or New, none in the archive fold. The stored
+`icon` field is untouched — the editor saves it back unchanged and Trash
+still shows it. **The project editor has no Color or Icon field**: an
+existing project keeps its colour, and a new one takes the colour the
+workspace uses least (`nextProjectColor`, `services/projectColor.js`), so
+two new projects are never the same dot.
+
+**Ask AI reads as a chat** (on request). A question is a bubble on the right;
+the answer is plain Markdown text on the left (`.askai-msg`) with Copy · Retry
+as quiet words under it. The metric strip, the item table, "What I'd do next",
+"Based on" and the follow-up chips were removed — boxes nobody asked for.
+Two things stayed because they are about trusting the answer: a **search**
+still lists its matches (that is the answer), and a **failed grounding** still
+says "Not grounded in your notebook: …" rather than passing for a clean
+answer. The question box has a real outline: `--c-input-border` (#8a8a8a light,
+#7a7a7a dark — 3:1 against the panel), defined in all three theme blocks; it
+was white-on-white with white text and could not be found.
 
 Deployed via Firebase Hosting with a Firebase Firestore backend.
 
@@ -171,7 +248,7 @@ nobody can reach:
 | --- | --- |
 | Workspace switcher | the **rail**, under the wordmark (`.rail-ws`) — the navy skin it was drawn for, so the whole `.topbar .ws-*` override block went with it |
 | Project picker | the **right-hand end of the tab strip** (`.chrome-tabtools`), drawn like the Find item box. It sat in the middle of the crumb strip, then in a toolbar strip under the tabs, before moving up into the tab row on request. It offers **active projects only, A–Z** (`pickerProjects` in `services/projectPicker.js`: case, accents and leading spaces ignored, "Phase 2" before "Phase 10"); an archived project stays only while it is the one chosen, tagged **Archived**, so the menu never hides what the page is filtered to. Projects → Portfolio is where archived ones are found and restored |
-| Tutorials dropdown | **Dashboard → Tutorial** (Settings → Tutorial until T-0158, when the page was rebuilt to the mockup and moved to the hub that draws it). The tour itself is still mounted app-wide by `AppShell` with `showLauncher={false}`, because it navigates between pages and highlights elements on them; the page asks for one by firing `START_TUTORIAL_EVENT`, and reads the same `TUTORIALS` list — which lives in `services/tutorials.js` now, not in the component |
+| Tutorials dropdown | **Settings → Tutorial** (Settings → Tutorial, then Dashboard → Tutorial from T-0158, and back under Settings on request). The tour itself is still mounted app-wide by `AppShell` with `showLauncher={false}`, because it navigates between pages and highlights elements on them; the page asks for one by firing `START_TUTORIAL_EVENT`, and reads the same `TUTORIALS` list — which lives in `services/tutorials.js` now, not in the component |
 | Inbox bell 📥 | **Messages → Inbox**, the same `InboxPanel` over the same `useInbox` listener. Notices had to keep a home or `mentions.js` would go on writing things nobody could read |
 | Due-alert bell | gone; the on/off switch is **Settings → Notifications**, which is why removing it does not strand the feature |
 | Search box | gone; **⌘K opens a centred palette** instead. It renders *nothing at all* while closed — a hidden input is still something Tab and a screen reader find — so the shortcut opens first and focuses a frame later |
@@ -211,7 +288,7 @@ Settings, Members, Automations, Webhooks, Trash and Chat still manage the
 active workspace. `tests/ui/allWorkspaces.test.mjs` guards it.
 
 **The page chrome** is `components/PageHeader.jsx`, drawn once by `AppShell`:
-a navy breadcrumb strip (`Workspaces › workspace › hub › page`), a white title
+a breadcrumb strip (`Workspaces › workspace › hub › page`; white with a hairline since the professional redesign), a white title
 block, and the tab strip. The **title is the hub's** and the **tab names the
 page** — "Reports" over an underlined "Summary", never "Review" over "Summary".
 No view writes a title of its own any more; it publishes its count line and its
@@ -234,25 +311,33 @@ about something twelve days late is taking the task's word for it. It is
 deliberately the same predicate as the Stuck pill and the breadcrumb's count,
 so the chip, the filter and the number cannot disagree; the corollary is that
 a not-yet-started item past its date also reads Stuck, which is the right word
-for it. Three surfaces print a status — the Kanban card, the WBS and the
-Dashboard's Main board — and all three ask this function. (It was five until
-T-0152 deleted the Table and the Item page.)
+for it. Two surfaces print a status — the Kanban card and the WBS — and both
+ask this function. (It was five until T-0152 deleted the Table and the Item
+page, and three until the Dashboard's Main board was removed on request.)
 It changes nothing on the task: this is what to print, not what to write.
 
 **The Board hub's six ported tabs are one CSS system, `.bx-*`** (T-0148).
 `.bx-panel` is the card every tab is built from, `.bx-st` is a status —
-a **saturated fill with white text**, which is what the mockup prints, not
-the soft `-bg` tint that sits behind ink text — and `.bx-prio`, `.bx-flag`,
-`.bx-kc*`, `.bx-col*`, `.bx-band*` carry the rest. Every number in it is the
+an 8px status-coloured dot beside the word in body grey (Stuck is the one
+word in red) since the professional redesign; it was the mockup's saturated
+pill — and `.bx-prio`, `.bx-flag`,
+`.bx-kc*`, `.bx-col*` and the Kanban's own `.kb-*` carry the rest. Every number in it is the
 mockup's own, copied from the style objects in its
 `<script type="text/x-dc">` block rather than measured off a screenshot;
 `tests/ui/boardExplorer.test.mjs` fails the build if one drifts, or if a
 class from the design it replaced comes back.
 
-**The project editor leads with a 44px tile and carries a Pace track**
-(T-0153, `Projects Explorer.dc.html`). The tile is the project's own colour
-with its initial in the display face — it is what makes one project
-recognisable in a stack of modals, where a 14px dot read as a bullet. **Pace**
+**The project editor leads with its name, its tabs directly under it, and
+carries a Pace track** (T-0153, `Projects Explorer.dc.html`; header trimmed on
+request). The 44px tile, the "Edit project" line and the row of pills
+(health · Active · % complete · counts) were removed: the header is the
+workspace in one grey line, the name, and the tab strip on the header's
+bottom edge. **In Details, a fact is plain text and only a field is a box**:
+Workspace, Status, Plan start / end, Logged hours, Tasks and Last edited are
+worked out by the app and drawn with no border and no fill (`.pe-fld`), while
+Segment, Description and Team keep the 3:1 `--c-input-border` outline —
+editable fields first, facts below. Long help lines went with it (the
+Markdown hint and the board-limits note are ⓘs). **Pace**
 is the mockup's own panel and the one thing the editor could not say before:
 the bar is how much of the WORK is done, the notch is how much of the
 SCHEDULE has gone, and the gap between them is the point — which is why they
@@ -260,7 +345,16 @@ share one track instead of sitting in two tiles. It is drawn only when there
 are planned dates; a notch with no schedule behind it is decoration. The four
 KPI cards are tinted in their tone rather than white-with-a-coloured-edge,
 so the red one is findable at four across — and because they are now a tint,
-their text uses the **ink** tokens.
+their text uses the **ink** tokens. **Since then, on request: the KPI cards and
+the activity panel's Logged / Sessions / Blocked boxes are gone**, and the
+editor's sections are **tabs** rather than one long scroll — Overview (Pace,
+Structure) · Details · Goal & template · People & sharing (Members, Share;
+hidden until the project is saved) · Board (limits, custom fields) · AI &
+knowledge. An existing project opens on Overview, a new one on Details. The
+strip is the task editor's own `.te-tabs` (`.pe-tabs`, in the header). The task editor's tabs are their **names alone** — Activity first, and open on an existing task — no icons, no
+count pills — and its activity log has no count box either.
+`tests/ui/projectsHub.test.mjs` and `tests/ui/taskEditorPort.test.mjs` guard
+both.
 
 **Text on a soft tint uses an ink token, never the fill colour.** `#c0392b` on
 a red tint, `#8a5410` on amber, `#0f5f2a` on green — the mockups' own `T.fg`
@@ -280,18 +374,21 @@ every device. A "👤 Diana" pill is not the same thing: the mockup's card has
 room for four facts and a pill spends the row on one of them.
 
 **The chrome carries two more things from the mockups.** The breadcrumb's
-right-hand end is the red **"N stuck"** count and then, online, the maker's
+right-hand end is, online, the maker's
 line **"Powered by BLUE INNOVATION"** (on request, in place of the mockup's
 word `live`); offline it still says `offline` in amber, because that is the
-one state somebody has to act on. And the tab strip ends in a **Find item** box: it writes `?q=` and every Board page already runs
+one state somebody has to act on. (The mockup's red **"N stuck"** count
+before it was removed on request; Stuck is still an option of the Board's
+Status menu.) And the tab strip ends in a **Find item** box: it writes `?q=` and every Board page already runs
 its list through `scopeTasks`, so one input narrows every tab at once. It
 commits on a pause rather than per keystroke, or the back button would walk
 back through every letter.
 
 **The Board hub is six tabs and one toolbar.** Calendar · Gantt · Kanban ·
 WBS · Workload · Swimlane — schedule first, board second (T-0159, at Ace's request; the
-Explorer draws Kanban first). The **rail still opens the Kanban**: `landing`
-on the hub states that, because `hubLanding` otherwise returns `tabs[0]` and a
+Explorer draws Kanban first). The **rail opens the Calendar**, the first tab
+(on request; it opened the Kanban, then the WBS): `landing` on the hub still
+states it, because `hubLanding` otherwise returns `tabs[0]` and a
 cosmetic reorder would silently move the hub's home. The Board Explorer draws eight; **Table, Flow and Item were
 deleted in T-0152** at Ace's request, and their pages went with them rather
 than being left unreachable — what that cost is in the "what happened to each
@@ -339,26 +436,26 @@ The panels the mockups specify, and the modules behind them:
 
 | Panel | Where | Built from |
 | --- | --- | --- |
-| Main board (grouped table, RAG per group) | Dashboard | `rateProjects` |
+| My week: seven day columns of your tasks, drag to move a date | Dashboard | `services/myWeek.js`, `hooks/useMyWeek.js` |
 | Delivery pipeline · alerts · utilization | Dashboard | the page's own numbers |
 | Portfolio table, grouped by segment | Projects → Portfolio | `rateProjects` |
 | Project spans against today (`.ptl-*`) | Projects → Timeline | `services/projectTimeline.js` |
 | Pace: work done against schedule gone | Project editor | `projectHealth` |
-| Kanban card with project rail (`.bx-kc-rail`) | Board | `dueChip`, `wipLimits` |
+| Kanban: project list + status columns (`.kb-*`), cards | Board | `pickerProjects`, `dueChip`, `wipLimits` |
 | Fluid Gantt: ruler, project bands, one filled bar | Board → Gantt | `services/ganttGeometry.js` |
 | Hours by day, stacked (`.stack`) · status mix | Reports | activities, tasks |
 | By project: planned vs logged (`.rtable`) | Reports | `services/effort.js` |
 | Settings group card (`.sgroup` / `.srow`) | Settings | `useSettings` |
 | Access tiles · role assignments · role definitions | Settings → Members | `services/accessControl.js` |
-| Goal cards: ring, Target/Now, key results | Dashboard → Goals | `services/goalProgress.js` |
+| Goal cards: ring, Target / Now / Logged, key results with % and hours | Dashboard → Goals | `services/goalProgress.js`; **Logged** is the hours on the goal's linked projects, each once, from the tasks' `totalHoursLogged`, and each key result prints its own projects' hours right of its % — a dash, not 0h, when nothing is linked. **Clicking a key result opens it** (a chevron that turns down; several can be open): its projects are listed under it, indented past the caret, each with its own % (the tone of that %) and its hours in the key result's own columns. **A project's name opens its project editor** over the Goals page (on request): `ProjectEditor` is exported from `ProjectsView.jsx` for it, opened in the project's own workspace and handed every workspace's tasks (`allTasks`), so its Overview is right whichever workspace is active; its activity panel still reads the active scope's log. One with no project has no caret and does not open. The goal editor has **no Banner color or Card background** (the card drew neither); a stored value is kept, and deliverables are spaced 24px apart (`.goal-edit-item`) |
 | Metric tiles + alert rules | Dashboard → Monitoring | tasks + activities |
-| Data model as nesting · the loop · status language · shortcuts | Dashboard → How to use | the reader's own newest activity, `STATUS_TEXT` |
-| Lesson rail · the active lesson on a numbered spine · Try it here | Dashboard → Tutorial | `services/tutorials.js`, `services/tutorialProgress.js` |
+| Data model as nesting · the loop · status language · shortcuts | Settings → Guide | the reader's own newest activity, `STATUS_TEXT` |
+| Lesson rail · the active lesson on a numbered spine · Try it here | Settings → Tutorial | `services/tutorials.js`, `services/tutorialProgress.js` |
 | Utilization with a cap notch | Reports → People | activities + `assignedTo` |
 | Diverging plan-vs-actual bars | Reports → Variance | `services/effort.js` |
 | Report cards | Reports → Library | `savedViews` + the export builders |
 | One week: planned vs actual hours per person, against a cap | Board → Workload | `weekWorkload` in `services/workload.js` |
-| Numbered outline (WBS · 1 · 1.2 · dates · priority) | Board → WBS | projects › phases › tasks |
+| Numbered outline (WBS · 1 · 1.2 · dates · priority); a task sits at 92px in regular weight so it cannot be read as a phase | Board → WBS | projects › phases › tasks |
 | Swimlane flowchart: a lane per person, top to bottom, status-coloured | Board → Swimlane | `services/nodeGraph.js` |
 | Project list · minute card (two rows) · The Priority | Projects → Minutes | minutes, `tasks` for linked action items |
 
@@ -370,14 +467,14 @@ built and the reason is written down:
 | Mockup tab | What happened |
 | --- | --- |
 | Dashboard → Pipelines | No build pipelines exist. The run log they show is `automationRuns`, which is already on the Automations page. |
-| Dashboard → Main board | It is the Overview's own centre panel; the wide version is Reports → Table. |
+| Dashboard → Main board | Ported, then **removed** on request; My week took its place on the Overview. |
 | Dashboard → Access control | The two mockups disagree — Dashboard Explorer draws "Access control", Settings Explorer draws "Members". **Settings won** (T-0155): one surface, at the address the team already knows. The Access-control *design* was ported onto it, so nothing was lost either way. |
 | Library → Cadence / Recipients | Scheduling and email need a backend and SMTP, both out of scope. The page says so once, at the foot. |
 | WBS (the day grid) | **Removed** in T-0149. The page was a Gantt in a table — a scrolling day grid with a zoom preset, plan bars and six data columns — sitting next to the Gantt tab it duplicated. The mockup's WBS is an outline, so that is what it is. The dates and the % live on **Gantt** and **Table**; the owner is still the row's face. |
-| Workload (the weeks grid) | **Removed** in T-0150 on request. It was people × six weeks with drag-to-rebalance. Both halves are still reachable: move **when** on the **Calendar** or **My Week** (both drag), move **who** with the **Table's bulk bar** or the task editor. `services/workload.js` keeps the arithmetic and its tests — `buildWorkload`, `planningWeeks`, `moveTaskPlan`, `describeCell` are unrendered but not deleted, and the file says so at the top. `moveTaskToDay` from the same module is still live. |
+| Workload (the weeks grid) | **Removed** in T-0150 on request. It was people × six weeks with drag-to-rebalance. Both halves are still reachable: move **when** on the **Calendar** or the Dashboard's **My week** (both drag), move **who** with the **Table's bulk bar** or the task editor. `services/workload.js` keeps the arithmetic and its tests — `buildWorkload`, `planningWeeks`, `moveTaskPlan`, `describeCell` are unrendered but not deleted, and the file says so at the top. `moveTaskToDay` from the same module is still live. |
 | Board → Table | **Deleted** in T-0152 on request. It was the configurable task report *and* the app's only bulk editor. Gone with it: `TasksTableView.jsx`, `services/tableViews.js`, `services/bulkTasks.js`, `hooks/useBulkTasks.js`, `firebase.bulkUpdateTasks` and `taskTree.asTree`. **Reassigning many tasks at once is no longer possible** — the task editor does one at a time. `savedViews` documents keep their inert `columns` / `groupBy` fields; a saved view pointing at the deleted page is filtered out of the menu rather than opening Not Found. `chunkWrites` was rescued into `services/writeBatches.js` because `duplicateProject` batches through it. |
 | Board → Flow | **Deleted** in T-0152 on request. Stage counts, time-in-stage and the status mix went with it; the Dashboard's tiles and Reports → Variance are the nearest remaining numbers. |
-| Board → Item | The **page** was deleted in T-0152 on request; `?item=<id>` no longer resolves. Its **design** is not lost: T-0160 ported the Explorer's task-editor modal onto `TaskEditor`, which was always the one write path — the navy nav strip, the orange-railed primary block with five hover-editable fields, description + comments on the left and Details · AI · Activity · Subitems · Files on the right. |
+| Board → Item | The **page** was deleted in T-0152 on request; `?item=<id>` no longer resolves. Its **design** is not lost: T-0160 ported the Explorer's task-editor modal onto `TaskEditor`, which was always the one write path — the navy nav strip, the orange-railed primary block with five hover-editable fields, description + comments on the left and Activity · Details · AI · Subitems · Files on the right. **Activity is first and an existing task opens on it** (on request); a new task, which has no log yet, opens on Details. On the Activity tab the **log box is attached right under the title**, then a **Next** line — the open tasks this one comes before on the Swimlane (`nextTasks` in `services/nodeGraph.js`: `dependsOn` and `blocks` links only, never the dotted by-date guesses), each a link that opens it — then the entries; the All · Work logs · Blocked chips were removed (all on request). **The editor moves between tasks in place**: ↑ ↓, a promoted subitem and Next remount the panel on the other task (`TaskEditor` holds which task, `TaskEditorPanel` is the form). They used to close it and fire `OPEN_TASK_EVENT`, which only the Kanban hears, so from any other page the editor just closed. |
 | Projects → Portfolio (the old one) | **Deleted** in T-0153 on request. It was a cross-workspace roll-up; the Dashboard carries the same rating, and every service it used (`buildPortfolio`, `buildStatusReport`, `useAllWorkspaceProjects`) has other callers. The **Projects page took the name** — it is the portfolio now. |
 | Projects → Archive | **Deleted** in T-0153 on request, and it stranded nothing: Projects → Portfolio already folds archived projects away at its own foot, so the tab was a second door to one room. |
 | How to use (four panels) | **Ported in full** (T-0156), with two deliberate divergences, both honesty ones — see the row below and the Shortcuts pitfall. |
@@ -512,31 +609,26 @@ Which hub each one belongs to, and in what order its tab strip lists them, is
    remembering nowhere. Existing tasks were not migrated — there was nothing
    to migrate them to.
 
-   **The headers are drawn once; the cards below are bands** (T-0148). The
-   four column heads sit at the top of the page and stay there, and
-   everything under them is divided into collapsible bands, the way Ace's
-   reference board does it. **The FIRST band opens; the rest are collapsed**
-   (T-0159) — the board lands on something to read, without twenty expanded
-   projects turning it into a scroll. That makes the state THREE-valued —
-   open / shut / nobody-has-said — and `services/boardBands.js` owns it. The
-   trap is "Collapse all": it must write an explicit `false` for every band,
-   **not** `{}`, because `{}` means "nobody has said" and the default reopens
-   the first band the instant it is written, so the button visibly fails to do
-   the one thing it is named after. A **collapsed band still prints its
-   per-column counts** ("3 In
-   Progress · 1 Done"), because folding a project away must not hide how much
-   work is in it. There is **no toggle** choosing the grouping: across every
-   project a band IS a project, and inside one project a band is a phase.
-   Offering a switch would ask the reader to choose between "by project" and
-   "by project" when only one of them can apply. A drop between bands moves
-   the **phase** in the second case and never the project in the first —
-   dragging a card sideways must not silently reassign which project owns it.
+   **The four status columns, full width, and no project list** (on
+   request; the T-0148 bands went first, with `services/boardBands.js`, and
+   then the column of projects that replaced them, because the toolbar's
+   **Project** menu beside the tabs already makes that choice). The columns
+   are **EMPTY until a project is picked** there: no cards, no count pills,
+   one line saying to pick a project in the Project menu above. The board
+   reads `?project=` and never sets it, so the menu and every Board tab
+   always agree and a picked board is a link. **Projects are not drawn in
+   their colours** anywhere on the Kanban (on request): no project rail on a
+   card (`.bx-kc-rail` is gone) and the progress bar in `--c-accent`.
+   Because the columns only ever show one project, WIP limits always apply
+   when there are cards, and a drop changes the **status and nothing else**
+   — phases are no longer bands, so there is nothing sideways to drop into.
+   Guarded by `tests/ui/boardExplorer.test.mjs`.
 
    A card is the Board Explorer's four rows: title + priority dot; the status
    chip and whatever is wrong with it; a footer ruled off above it with the
    owner's face, the due date (mono, bold red once it has passed) and whose
-   it is — a tick when it is done; and a 5px progress bar in the project's
-   colour. The column head is four things too: the dot, the name, a plain
+   it is — a tick when it is done; and a 5px progress bar (neutral, not the
+   project's colour). The column head is four things too: the dot, the name, a plain
    white **count** pill and — only where the project set a limit — a **WIP**
    chip at the far right. One pill reading "4 / 3" made the count and the
    policy the same number. Amber at the limit, red past it; a card that has
@@ -549,7 +641,8 @@ Which hub each one belongs to, and in what order its tab strip lists them, is
 
 2. **Activity Log** (`TableView.jsx`, Reports hub) — flat activity log with bulk actions (delete / set completion / export). Sortable columns. Not to be confused with the Board's Table tab, which was deleted in T-0152.
 3. **Gantt** — the Board Explorer's chart, rebuilt to it (T-0145): a 220px
-   label column (project dot · title · owner's face), a proportional ruler
+   label column (title · owner's face — **no coloured dots** anywhere on
+   the chart, on request, and the title in regular weight), a proportional ruler
    across the top, 44px rows **segmented by project** — a band per project
    carrying its item count and its own span — and **one** bar per row: a
    tinted bed in the project's colour filled from the left by progress,
@@ -583,7 +676,8 @@ Which hub each one belongs to, and in what order its tab strip lists them, is
    their work first appears in the flow, so the chart reads left to right as
    the hand-offs do. Each task is **coloured by its own status** (on request:
    Not started · Working on it · In review · Done — a tint of the status
-   behind the text, the status itself as the edge, keyed in the legend), and
+   behind the text and **no border** at rest (on request; hover and focus still
+   outline it), keyed in the legend the same way), and
    a node shows **its title and nothing else** (on request): no status chip,
    no owner, no date. Those are in the node's tooltip and its editor, and the
    lane already says whose it is. A task's row
@@ -612,9 +706,28 @@ Which hub each one belongs to, and in what order its tab strip lists them, is
    no connection waits in a separate **NOT CONNECTED tray to the right of the
    lanes** (on request), open work first by due date and finished work last,
    a column per ten tasks up to three, so it can be dragged onto the flow —
-   connect it and it moves into its owner's lane. **Hide
-   unconnected** folds them away, and that choice is remembered per device
-   (`task-monitor.node.hideUnconnected.v1`) — never the default.
+   connect it and it moves into its owner's lane. There is **no way to hide
+   them**: the "Unconnected" toggle and its per-device key were removed on
+   request. A node is **12px type with about 11px above and below it** (on request:
+   `NODE_TOP` / `NODE_FOOT` / `LINE_H` in `nodeGraph.js`, 30 characters a
+   line). **Hovering a task also shows a + at its right edge**: it opens a
+   small pop-up — "What comes after …?" — with a search box (case and
+   accents ignored; empty, it lists the project's open tasks). Picking a
+   task connects it as coming after the hovered one, the same `dependsOn`
+   write a drag makes; when the search finds **nothing**, the one blue
+   **Add** button (Enter does the same) creates the task in the hovered
+   one's project, phase **and lane** — the same person accountable, told by
+   an assignment notice — already waiting on it, with Undo (`nextTaskDraft`
+   in `nodeGraph.js` is that payload). **Add task**, an outlined button
+   beside the search box, is always there: it opens the **task editor** on
+   that same draft (typed text as the title) instead, for a task that needs
+   more than a name — nothing is written until Create task, and the editor
+   sends the assignment notice. The + is
+   drawn only for a task this person may change, and is `aria-hidden` like
+   the connect dots — the editor's Dependencies & relations is the
+   keyboard path. `AddMenu` is exported so `tests/ui/swimlaneAdd.test.mjs`
+   can drive it. How to read and wire the chart is in the ⓘ at the head of the
+   legend, not a paragraph over the graph.
    **Auto-connect by date** is a **switch, off by default** (on request: the
    graph is the connections the user chose, and the date order is a guide to
    wiring the ones that matter, not the main picture); turning it on is
@@ -676,20 +789,20 @@ Which hub each one belongs to, and in what order its tab strip lists them, is
    only the newest page, so a week older than it says so and offers **Load
    older logs** rather than reading short. "How these numbers are worked out"
    is always on the page.
-4. **Calendar** — Month grid. **Tasks are draggable between days to reschedule** — drops update `plan.endDate` and shift `plan.startDate` to preserve duration. Click a task to edit.
+4. **Calendar** — Month grid, and the page the Board rail opens. **Tasks are draggable between days to reschedule** — drops update `plan.endDate` and shift `plan.startDate` to preserve duration. Click a task to edit. A day chip is **tinted in its status** — the Swimlane's own tints: grey Not started, light orange Working on it, light blue In review, light green Done — with no coloured edge, and a done task is **never struck through or faded** (on request).
 9. **Review** (the Reports hub's "Summary" tab) — five `<Tile>`s, a **period band**
    (`.period-bar`) that is deliberately not among the commands because it decides what
    every number below it means, hours-by-project, daily-hours strip, and the
    overdue/completed/bottleneck lists.
-5. **My Week** — everything assigned to *you*, from **every workspace you belong to**, in
-   seven day columns honouring the week-start preference, with a "No date yet" rail to drag
-   from and a "Still open from before" rail so last week's work cannot vanish. Each card
-   names its workspace, because the point is that they are mixed. Bucketing is the pure
-   `services/myWeek.js`; a drop goes through `moveTaskToDay` in `services/workload.js`.
-   Reads through `subscribeToMyTasksAcrossWorkspaces` — filtered at the server, because
-   this is a page people leave open. The week and the drop sequence are `hooks/useMyWeek.js`
-   (with an injectable `commit`), because the page needs
-   a live workspace before it renders, so anything left inside it can only be read, not run.
+5. **My week** (a panel on the Dashboard's Overview; it was its own **Week** tab
+   until that was removed on request) — everything assigned to *you*, from
+   **every workspace you belong to**, in seven day columns honouring the
+   week-start preference. Each card names its workspace, because the point is
+   that they are mixed. Bucketing is the pure `services/myWeek.js`; a drop goes
+   through `moveTaskToDay` in `services/workload.js`. Reads through
+   `subscribeToMyTasksAcrossWorkspaces` — filtered at the server. The week and
+   the drop sequence are `hooks/useMyWeek.js` (with an injectable `commit`), so
+   a test can perform a drop.
 7. **Projects → Portfolio** — health tiles (Active / At risk / Due ≤ 14d /
    Delivered, rated by `services/portfolio.js`, so the Dashboard, the Portfolio
    and the Timeline cannot disagree about what amber means), then the project
@@ -699,7 +812,11 @@ Which hub each one belongs to, and in what order its tab strip lists them, is
    the same tomorrow. `Group: Health` is one click away.
    **Archived projects fold away at the foot of the page** rather than sitting in
    the grid behind a small badge, where a finished project looked live at a
-   glance — which is also why the separate Archive tab could go. Each saved
+   glance — which is also why the separate Archive tab could go. **The
+   editor's footer button says the other state** (on request — an archived
+   project had no way back): **Archive** on an active project, **Active** on
+   an archived one (`unarchiveProject` in firebase.js), each closing the
+   editor with an Undo. Open an archived card from the fold to find it. Each saved
    project gets an **Ask about this project** panel: the digest is that project's
    tasks and activity only, grounded in the project's own NotebookLM notebook
    (falling back to the workspace's), with the cited sources beside the answer.
@@ -718,7 +835,7 @@ Which hub each one belongs to, and in what order its tab strip lists them, is
    dated task in each **phase** — a real date — and the legend says "Phase end".
    A project nothing in which has a date gets no bar and says so.
 
-8. **Settings** — Five routes now, not six: **Tutorial moved to the Dashboard hub** in T-0158. Per-device prefs: theme override, default project, week start. **Automations** section: rules as dropdowns, the run log, and the notices they raised for you. **Account section** with Google sign-in / sign-out. **Notifications section** with permission status + enable button. **Knowledge base (NotebookLM)** with setup / sign-in / empty / ready states, Re-check, notebook table, source add and per-notebook usage. Data export.
+8. **Settings** — Five routes now, not six: Tutorial moved out in T-0158 and is a Settings **tab** of its own again (its own route, not a section). Per-device prefs: theme override, default project, week start. **Automations** section: rules as dropdowns, the run log, and the notices they raised for you. **Account section** with Google sign-in / sign-out. **Notifications section** with permission status + enable button. **Knowledge base (NotebookLM)** with setup / sign-in / empty / ready states, Re-check, notebook table, source add and per-notebook usage. Data export.
 
 ## v5 Cross-cutting features
 
@@ -848,6 +965,85 @@ and `generateClaudePromptFull`.
 - `npm test` runs `bridge/ai.test.mjs` (`node --test`). Never spawn the CLI in
   a unit test.
 
+## Claude logs the work — the connector (Phase 1)
+
+Work happens in Claude now; re-typing it into the activity log was the
+hassle. **One line pasted into Terminal** connects a Mac, and from then on
+every Claude Code session — Terminal or the desktop app's Code tab — becomes
+a **draft** activity entry on the Dashboard, waiting for **Accept**. Drafts
+first, on request: nothing reaches the activity log, Reports or a task's hours
+until somebody accepts it. Only an operator sees it for now ("just me first").
+
+```
+public/connect.sh            ← the one paste: downloads the connector, pairs, wires Claude
+public/connector/tm.mjs      ← Keychain, sign-in, Firestore REST (zero dependencies)
+public/connector/pair.mjs    ← pairing code → a sign-in as the person, once
+public/connector/hook.mjs    ← Claude Code Stop hook: the session → a draft
+public/connector/transcript.mjs ← what a session did, read off its transcript (pure)
+public/connector/mcp.mjs     ← Task Monitor as tools in Claude (my_tasks, find_tasks,
+                               get_task, link_folder, log_work); reads tasks, writes drafts only
+public/connector/setup.mjs   ← merges the hook / tools into Claude's settings, and back out
+services/claudeConnector.js  ← the app's half: the code, the command, draft → activity (pure)
+components/ClaudeConnectSection.jsx ← Settings → AI → "Claude on this Mac": Connect, devices
+components/ClaudeDraftsPanel.jsx    ← Dashboard → "From Claude", above My week, only when non-empty
+```
+
+Six things about it are load-bearing:
+
+**No server.** It was going to be a cloud function trading a personal key for
+a custom token; the billing account is closed, so a new function cannot be
+deployed (see the functions memory), and the design moved to one that needs
+none. **Connect** encrypts the person's Firebase refresh token (AES-GCM, a
+fresh key), stores the ciphertext at `connectorPairings/<id>` for 15 minutes,
+and puts the id and the key in the code. `firestore.rules` let anyone `get` a
+LIVE pairing by id (the Mac has no sign-in yet — that is what it is reading),
+never `list`, and accept only those five fields. The Mac decrypts, signs in
+with `securetoken`, keeps the token in the **macOS Keychain**, and deletes
+the pairing, so the code left in the shell history is dead. From then on it is
+the person, through Firestore's REST API, and the rules decide as they do for
+the browser — it works with the app closed.
+
+**Its own folder: `~/.task-monitor/connector`.** `~/.task-monitor` itself
+belongs to the AI bridge (`bridge-config.json`, `bridge-token`); the first
+draft of `--uninstall` ran `rm -rf` on it. Uninstall now removes only a path
+ending in `/connector`, and `tests/ui/claudeConnector.test.mjs` fails the
+build if that changes.
+
+**Merged, never overwritten.** `setup.mjs` adds one Stop hook to
+`~/.claude/settings.json` and one server to the desktop app's
+`claude_desktop_config.json`, backing each file up once beside itself; a
+second install changes nothing and uninstall restores the file exactly
+(tested). Claude Code's own tool list goes through `claude mcp add --scope
+user`, never by editing `~/.claude.json`, which the running CLI rewrites.
+
+**One draft per session, growing.** The Stop hook fires every turn, hands
+off to a detached worker and exits at once (a hook that makes Claude wait is a
+hook people remove). The worker rewrites `activityDrafts/<sessionId>` while it
+is pending; once accepted or discarded, the next turn starts `<id>~2`,
+counting only work after that point. Hours are the transcript's own timestamps
+with every pause capped at **ten minutes** — real time, not a guess, and not
+lunch. The summary is the desktop app's end-of-turn recap when there is one,
+else Claude's closing message; the heading is what the person asked.
+
+**Which task.** Started with `TASK_MONITOR_TASK_ID` set (Phase 2's Run
+button) → that task. Else the longest `claudeFolders` link containing the
+session's folder (`link_folder`, or the "Always log work in <folder>" box on
+Accept). Else none, and the draft asks when accepted.
+
+**Accept is one commit**: `acceptActivityDraft` stages the activity and its
+counter bump (`stageActivity`, which `addActivity` now uses too) and closes
+the draft in the same batch. **A refused listener is opened again**
+(`subscribeWithRetry`: 5 s, 15 s, 30 s, then every minute): Firestore closes a
+listener for good on its first error, and the first Connect ever pressed sat on
+a page opened just before the rules were published — the Mac paired, its
+device record was written, and the page never noticed. The bridge's own CLI calls carry
+`TASK_MONITOR_NO_DRAFT=1`, so the app's quick AI questions are not drafted as
+work. The phone app has no drafts panel yet.
+
+**Not yet:** Phase 2 (Ask AI as a workbench — today's queue with **Run**,
+which opens Claude in the project's folder with a brief) and Phase 3 (Claude
+working in the background, streamed into the app).
+
 ## Exports — getting work out of the app
 
 One module builds them all: `src/services/exporters.js`. Content is described
@@ -916,19 +1112,23 @@ module-level helper cannot, so it returns a result and the component speaks.
 - **An attachment belongs to the workspace.** Uploads go to `workspaces/{workspaceId}/{taskId|general|logo}/…` — `uploadPath()` in the pure `services/uploadPaths.js` builds every one and refuses a path with no workspace. `storage.rules` reads that workspace document to decide access, so any member can open, replace or delete the file. `users/{uid}/…` is frozen legacy: readable and deletable by its uploader, never written again.
 - **Soft delete** via `deleted: false` flag; **archive** via `archived: false`. Never hard-delete tasks because activities reference them.
 - **`userId` on every document** — keeps security rules trivial.
-- **Palette: deep blue and light blue, on cloud and white** (on request — it
-  was navy and orange on warm cream). `--c-accent` is light blue (`#2b8bdb`,
-  `#3a97e3` in dark), the neutrals are cloud (`--c-bg #f2f5f9`) and white, and
-  the rail, headers and ink stay navy. The phone app has its own
-  `--m-accent` / `--m-accent-ink` / `--m-accent-tint` / `--m-accent-hi` (light
-  blue that reads on the navy hero) and `--m-sky` (the secondary fill that was
-  `--m-gold`). **Orange survives only where it means something**: the "Working
+- **Palette: grey and white, one deep blue** (`/blueinnov-professional-design`;
+  before it, light blue on cloud, and before that navy and orange on cream).
+  `--c-accent` is `#0f4c8a` (`#3a7bc8` in dark) and is spent on the one primary
+  button, the active tab's underline, the selection tint and progress fills.
+  The neutrals are `--c-bg #f5f5f5`, white surfaces, `#e0e0e0`/`#d1d1d1`
+  hairlines and `#242424` text; the rail, the crumb strip and every former
+  navy hero (Settings, How to use, Tutorial, Ask AI, the project editor, the
+  task editor's nav strip, The Priority) are light panels now. The phone app
+  has its own `--m-accent` family on the same blue; its dark Priority card is
+  kept as Home's single emphasis. **Orange survives only where it means something**: the "Working
   on it" status (`--c-st-doing`, `--m-orange` on `.m-rail-doing`), amber
   warnings ("offline", the warn chip, Ask AI's amber tone, an amber load), and
   project and avatar colours, which are data. `tests/ui/theme.test.mjs` fails
-  the build if the accent stops being light blue in any of the three theme
-  blocks, if the old cream comes back, or if the old brand orange is written
-  by hand anywhere else.
+  the build if the accent stops being that blue in any of the three theme
+  blocks, if an old canvas (cloud or cream) comes back, if a desktop rule goes
+  above weight 600, if `index.html` loads the old web fonts again, or if the
+  old brand orange is written by hand anywhere else.
 - **Theme:** CSS variables in `:root` and `@media (prefers-color-scheme: dark)`. All tokens prefixed `--c-` (colors), `--s-` (spacing), `--r-` (radii). **The default is `'system'`** (T-0126) — it was `'light'` from before the System option existed, so a new user on a dark-mode Mac got a bright white app. No migration was written and none is wanted: a stored value always beats a default, so a device that chose Light keeps Light. **`color-scheme` is declared beside the tokens in all three states**, because native chrome — date pickers, number spinners, select popups, scrollbars — is painted by the browser and stays light without it, which is a white date picker inside a dark task editor.
 - **Mobile** — at ≤720px the app is the **phone app** (`src/mobile`), not the desktop shell squeezed; see "The phone app". A desktop page that the phone embeds (Settings, Goals) must still work at that width.
 
@@ -943,7 +1143,7 @@ src/
 │   ├── BoardToolbar.jsx      ← the Board hub's filters in the tab row: Project · Status · person
 │   ├── FilterMenu.jsx        ← a tab-row filter as a dropdown, drawn like the find box (`.fbx`)
 │   ├── FindItem.jsx          ← the tab strip's find box; writes ?q=, debounced
-│   ├── TutorialView.jsx      ← Dashboard → Tutorial: the lesson rail, the active
+│   ├── TutorialView.jsx      ← Settings → Tutorial: the lesson rail, the active
 │   │                            lesson, Try it here; the tour runs in the shell
 │   ├── Board.jsx             ← kanban with drag-drop + swim-lanes + tag filter
 │   ├── TaskForm.jsx          ← quick-add (top of Board)
@@ -956,7 +1156,9 @@ src/
 │   ├── WorkloadView.jsx     ← Board → Workload: one picked week, planned vs actual per person
 │   ├── WBSView.jsx          ← Board → WBS: project › phase › item outline
 │   ├── SwimlaneView.jsx     ← Board → Swimlane: the tasks as a flowchart, a lane per person
-│   ├── MyWeekView.jsx       ← My Week: my tasks from every workspace, by day
+│   ├── WeekPanel.jsx        ← Dashboard's My week: my tasks from every workspace, by day
+│   ├── ClaudeDraftsPanel.jsx ← Dashboard's From Claude: sessions waiting for Accept
+│   ├── ClaudeConnectSection.jsx ← Settings → AI: connect a Mac's Claude with one paste
 │   ├── ShareLinksPanel.jsx  ← project editor: publish / refresh / turn off a link
 │   ├── SharedViewPage.jsx   ← the public route: fetches one snapshot, no sign-in
 │   ├── SharedSnapshot.jsx   ← renders it (board or timeline), fetches nothing
@@ -968,7 +1170,7 @@ src/
 │   ├── DueAlertBell.jsx      ← topbar switch: turns due alerts on/off, shows waiting count
 │   ├── ActivityLogger.jsx    ← modal: log new activity (inline task switcher)
 │   ├── LogActivityPicker.jsx ← "which task did you work on?" — the one copy
-│   ├── LogTimeButton.jsx     ← Dashboard hero: pick → form → change task
+│   ├── LogTimeButton.jsx     ← pick → form → change task; not mounted (was the Dashboard's)
 │   ├── ActivityEditor.jsx    ← modal: edit existing activity (atomic counter sync)
 │   ├── TableView.jsx         ← activity table + bulk actions + CSV
 │   ├── GanttView.jsx         ← timeline + draggable bars + dependency arrows
@@ -983,7 +1185,7 @@ src/
 │   ├── TimelineView.jsx      ← Projects → Timeline: one row per project
 │   ├── GoalsView.jsx         ← Dashboard → Goals: ring, Target/Now, key results
 │   ├── ProjectAskPanel.jsx   ← Ask about THIS project, grounded in its notebook
-│   ├── HowToUseView.jsx      ← Dashboard → How to use: the data model as nesting,
+│   ├── HowToUseView.jsx      ← Settings → Guide: the data model as nesting,
 │   │                            the loop, the status language and the REAL keys
 │   ├── MonitoringView.jsx    ← Reports → Analytics (it was Dashboard → Monitoring
 │   │                            until T-0157; the file kept its name, the route did not)
@@ -1008,7 +1210,6 @@ src/
 │   ├── myWeek.js             ← my week across workspaces: day columns and two rails
 │   ├── effort.js             ← estimated hours vs logged hours, and the variance
 │   ├── boardScope.js         ← what Stuck, a status, a person and Mine mean, for every Board tab
-│   ├── boardBands.js        ← which Kanban bands are open; first one by default
 │   ├── activeWorkspace.js    ← which workspace is active after a snapshot, and
 │   │                            why an EMPTY one must never clear it
 │   ├── tutorials.js          ← the tours, as data: lessons, steps, selectors
@@ -1020,6 +1221,7 @@ src/
 │   ├── knowledge.js          ← THE knowledge module: bridge client + shared cache
 │   ├── mentions.js           ← who a message is for, and the notice they get
 │   ├── nodeGraph.js          ← Board → Swimlane: edges, rows, lanes, routing, loops (pure)
+│   ├── claudeConnector.js    ← the connector's code, command, and draft → activity (pure)
 │   ├── workload.js           ← load per person; the weeks-grid arithmetic is
 │   │                            kept but unrendered (see WorkloadView's header)
 │   ├── writeBatches.js       ← chunkWrites: splitting a write into commits
@@ -1500,12 +1702,6 @@ npm run deploy:pages # legacy: push dist/ to the gh-pages branch
   screenshot, noticed only by whoever clicks the rail. A hub whose strip order
   and home differ states `landing`, and `tests/ui/hubs.test.mjs` checks it
   names one of that hub's own tabs.
-- ❌ Expressing a three-valued default with a two-valued map. Once the first
-  Kanban band opens by default, "nobody has said" and "shut" stop being the
-  same thing: `{}` no longer means collapsed, it means *apply the default*. Any
-  "collapse everything" button must therefore write explicit falses. The rule
-  is `services/boardBands.js`; the bug it prevents is a button that silently
-  does nothing to the one band the user was looking at.
 - ❌ Assuming `firestore.indexes.json` is DEPLOYED. It is a file, not a state:
   the live project had only two legacy indexes and **none** of the twelve in
   the file, so `subscribeToAllActivities` — the listener behind the Activity

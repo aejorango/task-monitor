@@ -81,13 +81,13 @@ export const TUTORIALS = [
         view: 'board',
         selector: '[data-tutorial="board-columns"]',
         title: 'Four columns',
-        body: 'Tasks flow To Do → In Progress → In Review → Done. The headers sit at the top; the cards below are grouped into bands you can fold open — one per project, or one per phase when the board is filtered to a single project. Drag a card between columns to update its status.',
+        body: 'Tasks flow To Do → In Progress → In Review → Done. The columns stay empty until you pick a project; then every task of that project fills them. Drag a card between columns to update its status.',
       },
       {
         view: 'board',
         selector: '[data-tutorial="project-picker"]',
-        title: 'Filter by project',
-        body: 'Use the project picker at the left of the toolbar to narrow the whole app — Board, Gantt, Calendar, WBS — to a single project. It sits in the same spot on the Dashboard, Projects, Reports and Messages.',
+        title: 'Pick a project',
+        body: 'Pick a project in the Project menu beside the tabs to fill the columns with its tasks. The same menu narrows every Board tab — Gantt, Calendar, WBS — and sits in the same spot on the Dashboard, Projects, Reports and Messages.',
       },
       {
         view: 'board',

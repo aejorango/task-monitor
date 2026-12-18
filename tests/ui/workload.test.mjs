@@ -43,14 +43,14 @@ const render = (props = {}) => mount(h(ToastProvider, null, h(WorkloadView, prop
 
 test('the panel is the mockup’s, to the pixel', () => {
   assert.match(css, /\.wl-card \{[\s\S]*?padding: 18px 20px/);
-  assert.match(css, /\.wl-card \{[\s\S]*?border-radius: 16px/);
+  assert.match(css, /\.wl-card \{[\s\S]*?border-radius: 8px/);
   assert.match(css, /\.wl-rows \{[\s\S]*?gap: 15px/);
   assert.match(css, /\.wl-name \{ width: 104px/,       'the mockup’s own 104px');
-  assert.match(css, /\.wl-person \{[\s\S]*?font-size: 12\.5px; font-weight: 700/);
+  assert.match(css, /\.wl-person \{[\s\S]*?font-size: 12\.5px; font-weight: 600/);
   assert.match(css, /\.wl-count \{[\s\S]*?font-size: 10\.5px/);
-  assert.match(css, /\.wl-track \{[\s\S]*?height: 16px; border-radius: 6px/);
+  assert.match(css, /\.wl-track \{[\s\S]*?height: 16px; border-radius: 4px/);
   assert.match(css, /\.wl-notch \{[\s\S]*?width: 2px/);
-  assert.match(css, /\.wl-hours \{[\s\S]*?font-size: 11\.5px; font-weight: 800/);
+  assert.match(css, /\.wl-hours \{[\s\S]*?font-size: 11\.5px; font-weight: 600/);
   assert.match(css, /\.wl-leg-dot \{ width: 9px; height: 9px; border-radius: 3px/);
 });
 
@@ -145,8 +145,8 @@ test('moving WHEN and moving WHO both still have a home', () => {
   // these renders, a capability was deleted rather than re-homed.
   assert.match(read('src', 'components', 'CalendarView.jsx'), /moveTaskToDay/,
     'move WHEN — drag between days on the Calendar');
-  assert.match(read('src', 'components', 'MyWeekView.jsx'), /useMyWeek/,
-    'move WHEN — My Week');
+  assert.match(read('src', 'components', 'WeekPanel.jsx'), /useMyWeek/,
+    'move WHEN — the Dashboard\'s My week panel');
   // T-0152 deleted the Table and the bulk bar with it, so reassigning is the
   // task editor alone now. That IS a narrowing — it is recorded in CLAUDE.md
   // rather than left to be discovered by someone looking for it.

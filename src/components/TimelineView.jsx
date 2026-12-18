@@ -120,13 +120,13 @@ export default function TimelineView({ projectFilter = 'all', navigate }) {
                         style={{
                           left: `${bar.left}%`,
                           width: `${bar.width}%`,
-                          background: `color-mix(in srgb, ${colour} 14%, transparent)`,
-                          boxShadow: `inset 0 0 0 1px color-mix(in srgb, ${colour} 32%, transparent)`,
+                          background: 'color-mix(in srgb, var(--c-accent) 12%, transparent)',
+                          boxShadow: 'inset 0 0 0 1px color-mix(in srgb, var(--c-accent) 30%, transparent)',
                         }}
                       >
                         <span
                           className="ptl-fill"
-                          style={{ width: `${r.health.pct ?? 0}%`, background: colour }}
+                          style={{ width: `${r.health.pct ?? 0}%`, background: 'var(--c-accent)' }}
                         />
                         <span className={`ptl-pct tone-ink-${tone}`}>{r.health.pct ?? 0}%</span>
                       </span>

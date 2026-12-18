@@ -234,7 +234,7 @@ export default function PeopleView() {
                     <span className="util-av" style={{ background: m.color }}>{m.initials}</span>
                     <span className="util-name">{m.first}</span>
                     <span className="util-track">
-                      <span className="util-fill" style={{ width: `${(m.done / topDone) * 100}%`, background: m.color }} />
+                      <span className="util-fill" style={{ width: `${(m.done / topDone) * 100}%`, background: 'var(--c-accent)' }} />
                     </span>
                     <span className="util-pct">{m.done}</span>
                   </div>

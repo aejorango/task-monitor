@@ -152,8 +152,8 @@ export default function MinutesView({ projectFilter = 'all' }) {
     <>
       <PageSubtitle>Attendees, notes, decisions and action items</PageSubtitle>
       <PageActions>
-        <button className="cmd cmd-primary" onClick={() => setEditing('new')}>
-          <span className="cmd-icon">+</span>New minutes
+<button className="cmd cmd-primary" onClick={() => setEditing('new')} aria-label="New minutes" title="New minutes">
+          <span className="cmd-icon">+</span>New
         </button>
       </PageActions>
 
@@ -207,7 +207,7 @@ export default function MinutesView({ projectFilter = 'all' }) {
               {minutes.length === 0 ? (
                 <>
                   <p>No meeting minutes yet.</p>
-                  <p className="small">Click <strong>+ New minutes</strong> to record your first meeting.</p>
+                  <p className="small">Click <strong>New</strong> to record your first meeting.</p>
                 </>
               ) : (
                 <>

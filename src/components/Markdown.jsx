@@ -19,6 +19,7 @@
 
 import { useRef, useState } from 'react';
 import { activeMentionQuery, applyMentionChoice, mentionSuggestions } from '../services/mentions';
+import InfoTip from './InfoTip';
 
 function escapeHtml(s) {
   return String(s)
@@ -265,8 +266,12 @@ export function MarkdownEditor({ value, onChange, rows = 4, placeholder = '', me
           className={`markdown-tab ${mode === 'preview' ? 'active' : ''}`}
           onClick={() => setMode('preview')}
         >Preview</button>
-        <span className="muted small" style={{ marginLeft: 'auto' }}>
-          Markdown supported: **bold**, *italic*, [link](url), lists, tables, `code`, &gt; quote, ---
+        {/* The formatting help is an ⓘ, not a line that is always on screen
+            (/blueinnov-professional-design, rule 7). */}
+        <span style={{ marginLeft: 'auto' }}>
+          <InfoTip label="About formatting" align="end">
+            <p>Markdown works here: **bold**, *italic*, [link](url), lists, tables, `code`, &gt; quote and --- for a rule.</p>
+          </InfoTip>
         </span>
       </div>
       )}

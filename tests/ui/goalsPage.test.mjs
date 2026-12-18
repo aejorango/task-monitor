@@ -22,9 +22,9 @@ const view = read('src', 'components', 'GoalsView.jsx');
 /* ── the mockup's metrics ───────────────────────────────────────────────── */
 
 test('the card is the mockup’s card, to the pixel', () => {
-  assert.match(css, /\.gl-card \{[\s\S]*?border-radius: 16px/);
+  assert.match(css, /\.gl-card \{[\s\S]*?border-radius: 8px/);
   assert.match(css, /\.gl-card \{[\s\S]*?padding: 18px 20px/);
-  assert.match(css, /\.gl-card \{[\s\S]*?border-top: 3px solid var\(--gl-dot/);
+  assert.doesNotMatch(css.match(/^\.gl-card \{[^}]*\}/m)[0], /border-top: 3px/, 'the ring carries the tone; the card has no coloured edge');
   assert.match(css, /\.gl-grid \{[\s\S]*?repeat\(3, minmax\(0, 1fr\)\)/);
   assert.match(css, /\.gl-grid \{[\s\S]*?gap: 14px/);
 });
@@ -33,7 +33,7 @@ test('the ring is 62 over 46, in the display face', () => {
   assert.match(css, /\.gl-ring \{[\s\S]*?width: 62px;\s*height: 62px/);
   assert.match(css, /\.gl-ring-in \{[\s\S]*?width: 46px;\s*height: 46px/);
   assert.match(css, /\.gl-ring-in \{[\s\S]*?font-family: var\(--font-display\)/);
-  assert.match(css, /\.gl-ring-in \{[\s\S]*?font-size: 13px;\s*font-weight: 800/);
+  assert.match(css, /\.gl-ring-in \{[\s\S]*?font-size: 13px;\s*font-weight: 600/);
 });
 
 test('the ring is a conic gradient, not a charting dependency', () => {
@@ -43,8 +43,8 @@ test('the ring is a conic gradient, not a charting dependency', () => {
 
 test('the Target / Now band and the key-result rows keep their sizes', () => {
   assert.match(css, /\.gl-band \{[\s\S]*?padding: 10px 12px/);
-  assert.match(css, /\.gl-band \{[\s\S]*?border-radius: 11px/);
-  assert.match(css, /\.gl-lbl \{[\s\S]*?font-size: 9\.5px;\s*font-weight: 800/);
+  assert.match(css, /\.gl-band \{[\s\S]*?border-radius: 4px/);
+  assert.match(css, /\.gl-lbl \{[\s\S]*?font-size: 9\.5px;\s*font-weight: 600/);
   assert.match(css, /\.gl-now \{ font-family: var\(--font-display\); font-size: 15px/);
   assert.match(css, /\.gl-kr-name \{[\s\S]*?font-size: 11\.5px/);
   assert.match(css, /\.gl-kr-pct \{[\s\S]*?width: 34px/);
@@ -129,9 +129,57 @@ test('but the data it showed still has a home', () => {
 
 test('the editor’s own controls survived the sweep', () => {
   // These share the `goal-` prefix but belong to the modal, not the one-pager.
-  for (const cls of ['.goal-swatch', '.goal-proj-chip', '.goal-edit-row']) {
+  for (const cls of ['.goal-proj-chip', '.goal-edit-row', '.goal-edit-item']) {
     assert.match(css, new RegExp(`^\\${cls}`, 'm'), `${cls} is still rendered by the editor`);
   }
+});
+
+test('the goal editor has no colour pickers, and deliverables have room', () => {
+  // Banner colour and card background were removed on request: the card has
+  // drawn neither since the port. Deliverables are spaced apart, not ruled.
+  assert.doesNotMatch(view, /Banner color|Card background/);
+  assert.doesNotMatch(css, /\.goal-swatch/);
+  assert.match(view, /className="goal-edit-row goal-edit-item"/);
+  assert.match(css, /\.goal-edit-item \{ margin-bottom: 24px; \}/);
+});
+
+test('each key result shows its projects’ hours right of its %', () => {
+  const kr = view.slice(view.indexOf('gl-kr-pct'), view.indexOf('gl-kr-track'));
+  assert.ok(kr.indexOf('gl-kr-hours') > 0, 'the hours sit after the percentage');
+  assert.match(kr, /d\.hours == null \? '—' : fmtHours\(d\.hours\)/);
+});
+
+test('a key result opens to its projects, indented, each with its own % and hours', () => {
+  // On request: click a key result and the projects behind it are listed
+  // under it, indented from its name, with % and hours in its own columns.
+  assert.match(view, /className="gl-kr-name gl-kr-toggle" onClick=\{\(\) => toggle\(key\)\}\s+aria-expanded=\{isOpen\}/);
+  assert.match(view, /const canOpen = d\.projects\.length > 0;/, 'a key result with no project has nothing to open');
+  const list = view.slice(view.indexOf('<ul className="gl-kr-projects"'), view.indexOf('</ul>'));
+  assert.match(list, /className="gl-kr-proj-name"[\s\S]*?>\{p\.name\}<\/button>/);
+  assert.match(list, /className=\{`gl-kr-pct tone-ink-\$\{toneOf\(p\.pct\)\}`\}/);
+  assert.match(list, /className="gl-kr-hours">\{fmtHours\(p\.hours\)\}/);
+  assert.match(css, /\.gl-kr-projects \{[^}]*padding: 0 0 0 30px/, 'indented past the caret, under the name');
+  const shell = read('dev', 'shell.jsx');
+  assert.match(shell, /className="gl-kr-projects"/, 'the twin draws an opened key result too');
+});
+
+test('a project under an opened key result opens the project editor', () => {
+  // On request: clicking the project opens its editor over the Goals page.
+  const list = view.slice(view.indexOf('<ul className="gl-kr-projects"'), view.indexOf('</ul>'));
+  assert.match(list, /<button type="button" className="gl-kr-proj-name" onClick=\{\(\) => onOpenProject\?\.\(p\.id\)\}/);
+  assert.match(list, /aria-label=\{`Open project \$\{p\.name\}`\}/);
+  assert.match(view, /import \{ ProjectEditor \} from '\.\/ProjectsView';/);
+  assert.match(view, /onOpenProject=\{setOpenProjectId\}/);
+  // In the project's own workspace, with every workspace's tasks, so its
+  // numbers are right whichever workspace is active.
+  assert.match(view, /<ProjectEditor\s+project=\{projectById\[openProjectId\]\}/);
+  assert.match(view, /workspace=\{workspaces\.find\(\(w\) => w\.id === projectById\[openProjectId\]\.workspaceId\)/);
+  assert.match(view, /allTasks=\{tasks\}/);
+  const projects = read('src', 'components', 'ProjectsView.jsx');
+  assert.match(projects, /export function ProjectEditor\(\{[^}]*allTasks = null \}\)/);
+  assert.match(projects, /const tasks = allTasks \|\| scopeTasks;/);
+  assert.match(css, /button\.gl-kr-proj-name \{[^}]*cursor: pointer/);
+  assert.match(read('dev', 'shell.jsx'), /<button type="button" className="gl-kr-proj-name"/, 'the twin draws it as a button too');
 });
 
 test('the harness twin was rebuilt with the page', () => {
@@ -139,4 +187,11 @@ test('the harness twin was rebuilt with the page', () => {
   assert.match(shell, /gl-card tone-/, 'a stale twin verifies the design that went');
   assert.match(shell, /goals:\s+\(\) => <GoalsSample \/>/);
   assert.doesNotMatch(shell, /ArchiveSample \/>/, 'that page went in T-0153');
+});
+
+test('a goal card says how many hours its projects have logged', () => {
+  // On request. From the tasks' own counters, each linked project once.
+  assert.match(view, /<div className="gl-lbl">Logged<\/div>/);
+  assert.match(view, /g\.hours == null \? '—' : fmtHours\(g\.hours\)/, 'a dash, not 0h, when nothing is linked');
+  assert.match(view, /t\.totalHoursLogged/, 'read from the counter, never by reading activities');
 });

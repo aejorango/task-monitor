@@ -1,7 +1,12 @@
-// src/components/Board.jsx — Kanban with drag-and-drop, rebuilt to the Board
-// Explorer (T-0148): the column headers are drawn once at the top and the
-// cards below them are split into collapsible bands — one per project, or
-// one per phase when the board is filtered to a single project.
+// src/components/Board.jsx — Kanban with drag-and-drop: the four status
+// columns across the whole width. They stay EMPTY until a project is picked
+// in the toolbar's Project menu (beside the tabs); picking one fills them
+// with every task of that project that the toolbar's filters let through.
+//
+// There was a column of projects down the left; it was removed on request,
+// because the Project menu above already says the same thing — two pickers
+// for one choice. It replaced the T-0148 bands, and `services/boardBands.js`
+// went with them.
 
 import { useState, useEffect, useCallback } from 'react';
 import {
@@ -26,11 +31,10 @@ import { PageActions, PageSubtitle } from './PageHeader';
 import { AvatarStack } from './Avatar';
 import { OPEN_TASK_EVENT } from '../services/openTask';
 import { scopeTasks, scopeOf, blockedTaskIds, displayStatus } from '../services/boardScope';
-import { isBandOpen, expandAll, collapseAll } from '../services/boardBands';
+import { pickerProjects } from '../services/projectPicker';
 import { TASK_STATUSES } from '../services/taskStatus';
 import {
   setTaskStatus,
-  updateTask,
   deleteActivity,
   todayLocal,
 } from '../services/firebase';
@@ -51,8 +55,6 @@ import { useDialog } from './Dialog';
 const COLUMN_LABEL = { todo: 'To Do', doing: 'In Progress', review: 'In Review', done: 'Done' };
 const COLUMNS = TASK_STATUSES.map((id) => ({ id, label: COLUMN_LABEL[id] || id }));
 
-const NO_PHASE_ID = '__nophase__';
-
 export default function Board({ projectFilter, initialTagFilter, initialStatusFilter, route = {} }) {
   const toast = useToast();
   const { tasks, loading, userId } = useTasks();
@@ -65,9 +67,6 @@ export default function Board({ projectFilter, initialTagFilter, initialStatusFi
   const [loggingTask, setLoggingTask]   = useState(null);
   const [expandedTaskId, setExpandedTaskId] = useState(null);
   const [activeDrag, setActiveDrag]     = useState(null);
-  const [groupByPhase, setGroupByPhase] = useState(false);
-  const [groupByProject, setGroupByProject] = useState(true);
-  const [expandedSegments, setExpandedSegments] = useState({});
   const [tagFilter, setTagFilter] = useState(initialTagFilter || null);
 
   // Sync local tag filter when URL-level filter changes (e.g. saved view loaded)
@@ -99,27 +98,26 @@ export default function Board({ projectFilter, initialTagFilter, initialStatusFi
     useSensor(KeyboardSensor),
   );
 
+  // The Board hub's filters — Status, Assigned to, Find item — are applied
+  // through the one module that defines what those words mean, so the Kanban,
+  // the Calendar and the Gantt cannot disagree about the count.
+  const blockedIds = blockedTaskIds(allActivities);
+  const scopedAll = scopeTasks(filterByTag(tasks, tagFilter), {
+    scope: scopeOf(route), who: route.who, q: route.q, status: route.statusFilter, userId, blockedIds, today: todayLocal(),
+  });
+  const filtered = projectFilter === 'all'
+    ? scopedAll
+    : scopedAll.filter((t) => t.projectId === projectFilter);
+
+  // Tags across the project-filtered tasks, so the subtitle can name an
+  // applied one. Shared with the Gantt and the Activity Log, so a saved view
+  // means the same thing wherever it points (BUG-018).
   const projectFiltered = projectFilter === 'all'
     ? tasks
     : tasks.filter((t) => t.projectId === projectFilter);
-
-  const tagFiltered = filterByTag(projectFiltered, tagFilter);
-  // The Board hub's filters — Status, Assigned to, Find item — are applied
-  // through the one module that defines what those words mean, so the Kanban,
-  // the Calendar and the Gantt cannot disagree about the count. `?status=`
-  // used to be read here and nowhere else; `scopeTasks` reads it for all five.
-  const blockedIds = blockedTaskIds(allActivities);
-  const filtered = scopeTasks(tagFiltered, {
-    scope: scopeOf(route), who: route.who, q: route.q, status: route.statusFilter, userId, blockedIds, today: todayLocal(),
-  });
-
-  // All tags available across the (project-filtered) tasks, for the chip strip.
-  // Shared with the Gantt and the Activity Log, so a saved view means the same
-  // thing wherever it points (BUG-018).
   const tagState = tagFilterState(projectFiltered, tagFilter);
-  const availableTags = tagState.tags;
 
-  // Export exactly what is on screen — the same filters, the same order.
+  // Export exactly what the filters allow — the same filters, the same order.
   const buildTaskExport = () => buildTaskListDocument(filtered, {
     title: 'Task list',
     projectById,
@@ -133,108 +131,43 @@ export default function Board({ projectFilter, initialTagFilter, initialStatusFi
   if (loading) return <p className="muted">Loading tasks…</p>;
   if (!userId) return <p className="muted">Signing you in…</p>;
 
-  const selectedProject = projectFilter !== 'all' ? projectById[projectFilter] : null;
-  const phases = selectedProject?.phases || [];
+  // The project picked is the route's project — the same one the toolbar's
+  // Project menu sets — so the list, the menu and every other Board tab agree,
+  // and a picked board is a link. Nothing picked: the columns stay empty.
+  const selectedProject = projectFilter !== 'all' ? projectById[projectFilter] || null : null;
+  const shown = selectedProject ? filtered : [];
 
-  // ── What the board is divided into (T-0148) ──
-  //
-  // The column headers are drawn ONCE at the top and the cards below them
-  // are split into collapsible bands, the way the reference board Ace sent
-  // does it. There is no toggle deciding the grouping, because there is only
-  // one sensible answer at each scope: across every project a band IS a
-  // project, and inside one project a band is a phase. A switch here would
-  // be asking the reader to choose between "by project" and "by project"
-  // when only one of them can apply.
-  const bands = (() => {
-    if (selectedProject) {
-      const byPhase = phases.map((ph) => ({
-        id: ph.id,
-        name: ph.name,
-        color: selectedProject.color,
-        tasks: filtered.filter((t) => t.phaseId === ph.id),
-      }));
-      const loose = filtered.filter((t) => !t.phaseId || !phases.some((ph) => ph.id === t.phaseId));
-      if (loose.length) {
-        byPhase.push({ id: NO_PHASE_ID, name: 'No phase', color: selectedProject.color, tasks: loose });
-      }
-      // A project with no phases at all is one band, not nothing.
-      if (byPhase.length === 0) {
-        return [{ id: selectedProject.id, name: selectedProject.name, color: selectedProject.color, tasks: filtered }];
-      }
-      return byPhase.filter((b) => b.tasks.length > 0);
-    }
-    const byProject = projects
-      .map((pr) => ({
-        id: pr.id,
-        name: pr.name,
-        color: pr.color,
-        tasks: filtered.filter((t) => t.projectId === pr.id),
-      }))
-      .filter((b) => b.tasks.length > 0);
-    const orphans = filtered.filter((t) => !t.projectId || !projectById[t.projectId]);
-    if (orphans.length) {
-      byProject.push({ id: '__unassigned__', name: 'No project', color: null, tasks: orphans });
-    }
-    return byProject;
-  })();
-
-  // Which bands are open is `services/boardBands.js` — three-valued, because
-  // the FIRST band opens by default and "nobody has said" therefore has to be
-  // distinguishable from "shut". `toggleBand` reads the same default, so the
-  // first click on the open first band closes it instead of doing nothing.
-  const bandOpen = (id, index) => isBandOpen(expandedSegments, id, index);
-  const toggleBand = (id, index) => setExpandedSegments((prev) => ({
-    ...prev,
-    [id]: !isBandOpen(prev, id, index),
-  }));
+  // Is there any project to pick? It decides what the blank board says.
+  const anyProject = pickerProjects(projects, projectFilter).length > 0;
 
   const handleDragStart = (e) => {
-    const task = filtered.find((t) => t.id === e.active.id);
+    const task = shown.find((t) => t.id === e.active.id);
     setActiveDrag(task);
   };
 
-  // Whose limits apply. A WIP limit belongs to a project, so it only means
-  // something when the board is showing one: across every project at once,
-  // "5 / 3" would be comparing a number to a limit it does not belong to.
-  const wipProject = projectFilter === 'all' ? null : projectById[projectFilter];
+  // Whose limits apply: the picked project's. A WIP limit belongs to a
+  // project, and the columns only ever show one.
+  const wipProject = selectedProject;
 
   const handleDragEnd = async (e) => {
     setActiveDrag(null);
     const taskId = e.active.id;
-    const overId = e.over?.id;
-    if (!overId) return;
-    const task = filtered.find((t) => t.id === taskId);
+    const targetStatus = e.over?.id;
+    if (!targetStatus) return;
+    const task = shown.find((t) => t.id === taskId);
     if (!task) return;
-
-    // Drop target ids are "<status>::band::<bandId>". The band is a project
-    // when the board shows every project and a phase when it shows one, so a
-    // drop across bands moves the PHASE in the second case and never the
-    // project in the first — dragging a card sideways must not silently
-    // reassign which project it belongs to.
-    const [targetStatus, , bandId] = String(overId).split('::');
     if (!COLUMNS.find((c) => c.id === targetStatus)) return;
+    if (targetStatus === task.status) return;
 
-    const statusChanged = targetStatus !== task.status;
-    const bandIsPhase = !!selectedProject;
-    const targetPhase = bandIsPhase
-      ? (bandId === NO_PHASE_ID ? null : bandId)
-      : undefined;
-    const phaseChanged = targetPhase !== undefined && (task.phaseId || null) !== targetPhase;
-
-    if (statusChanged) {
-      // The drop always happens. A hard block on a personal board is an
-      // annoyance, not a discipline — so this warns and gets out of the way
-      // (T-0138).
-      const before = filtered.filter((t) => t.status === targetStatus).length;
-      const warning = warnOnDrop(wipProject, targetStatus, before, {
-        columnLabel: COLUMNS.find((c) => c.id === targetStatus)?.label,
-      });
-      await setTaskStatus(task, targetStatus);
-      if (warning) toast.info(warning);
-    }
-    if (phaseChanged) {
-      await updateTask(task.id, { phaseId: targetPhase });
-    }
+    // The drop always happens. A hard block on a personal board is an
+    // annoyance, not a discipline — so this warns and gets out of the way
+    // (T-0138).
+    const before = shown.filter((t) => t.status === targetStatus).length;
+    const warning = warnOnDrop(wipProject, targetStatus, before, {
+      columnLabel: COLUMNS.find((c) => c.id === targetStatus)?.label,
+    });
+    await setTaskStatus(task, targetStatus);
+    if (warning) toast.info(warning);
   };
 
   // "23 items · 3 projects · 11 done" — what the board is showing, after every
@@ -265,9 +198,9 @@ export default function Board({ projectFilter, initialTagFilter, initialStatusFi
           </>
         )}
         {boardCounts}
-        {projectFilter !== 'all' && projectById[projectFilter] && (
-          <> · filtered to <strong>{projectById[projectFilter].name}</strong></>
-        )}
+        {selectedProject
+          ? <> · showing <strong>{selectedProject.name}</strong></>
+          : <> · pick a project to see its tasks</>}
       </PageSubtitle>
 
       <PageActions>
@@ -285,8 +218,7 @@ export default function Board({ projectFilter, initialTagFilter, initialStatusFi
 
       {/* The quick-add is no longer a strip standing open on every visit —
           the mockup draws no form on the board. It appears when something
-          asks for it: the toolbar's "+ New item", or ⌘K → New task. Removing
-          it outright would have stranded both (T-0148). */}
+          asks for it: ⌘K → New task (T-0148). */}
       {quickAddSeed && (
         <div className="bx-quickadd">
           <TaskForm projects={projects} projectFilter={projectFilter} seed={quickAddSeed} status="todo" />
@@ -298,74 +230,67 @@ export default function Board({ projectFilter, initialTagFilter, initialStatusFi
         </div>
       )}
 
-      <DndContext sensors={sensors} onDragStart={handleDragStart} onDragEnd={handleDragEnd}>
-        <div className="bcard kanban">
-          {/* Every other Board tab is a titled card; the Kanban was the one
-              loose grid on the hub. The band controls live in its head, beside
-              the title, the way the WBS's status filter does — they act on
-              THIS card, so they belong on it rather than in the page-wide
-              commands. */}
-          <div className="kanban-head">
-            <span className="bx-h">Board</span>
-            <span className="bx-note">project › column › item</span>
-            <span className="kanban-head-actions">
-              <button
-                className="cmd"
-                onClick={() => setExpandedSegments(expandAll(bands))}
-                title="Open every project band"
-              >Expand all</button>
-              <button
-                className="cmd"
-                // NOT {}: an empty map means "nobody has said", and the default
-                // would reopen the first band the moment it was written.
-                onClick={() => setExpandedSegments(collapseAll(bands))}
-                title="Fold every project band shut"
-              >Collapse all</button>
-            </span>
-          </div>
+      <div className="kb">
 
-        <div className="bx-board" data-tutorial="board-columns">
-          {/* The column headers, once, at the top — so what the columns ARE
-              is legible before a single band is opened. */}
-          <div className="bx-cols" style={{ '--bx-n': COLUMNS.length }}>
-            {COLUMNS.map((col) => (
-              <ColumnHead
-                key={col.id}
-                column={col}
-                count={filtered.filter((t) => t.status === col.id).length}
-                project={wipProject}
-              />
-            ))}
-          </div>
+        {/* The four statuses, empty until a project is picked. */}
+        <DndContext sensors={sensors} onDragStart={handleDragStart} onDragEnd={handleDragEnd}>
+          <section className="bcard kanban" aria-label="Tasks by status">
+            <div className="kanban-head">
+              <span className="bx-h">{selectedProject ? selectedProject.name : 'Board'}</span>
+            </div>
 
-          {bands.map((band, bi) => (
-            <Band
-              key={band.id}
-              band={band}
-              open={bandOpen(band.id, bi)}
-              onToggle={() => toggleBand(band.id, bi)}
-              projectById={projectById}
-              expandedTaskId={expandedTaskId}
-              setExpandedTaskId={setExpandedTaskId}
-              setLoggingTask={setLoggingTask}
-              setEditingTask={setEditingTask}
-              setEditingActivity={setEditingActivity}
-              blockedIds={blockedIds}
-            />
-          ))}
+            <div className="bx-board" data-tutorial="board-columns">
+              <div className="bx-cols kb-cols" style={{ '--bx-n': COLUMNS.length }}>
+                {COLUMNS.map((col) => (
+                  <div key={col.id} className="kb-col">
+                    <ColumnHead
+                      column={col}
+                      count={selectedProject ? shown.filter((t) => t.status === col.id).length : null}
+                      project={wipProject}
+                    />
+                    <div className={`bx-col-bed c-${col.id}`}>
+                      {selectedProject ? (
+                        <DroppableArea id={col.id}>
+                          {shown
+                            .filter((t) => t.status === col.id)
+                            .map((task) => (
+                              <DraggableCard
+                                key={task.id}
+                                task={task}
+                                project={projectById[task.projectId] || null}
+                                expanded={expandedTaskId === task.id}
+                                onToggleExpand={() => setExpandedTaskId(expandedTaskId === task.id ? null : task.id)}
+                                onLog={() => setLoggingTask(task)}
+                                onEdit={() => setEditingTask(task)}
+                                onEditActivity={(a) => setEditingActivity(a)}
+                                blockedIds={blockedIds}
+                              />
+                            ))}
+                        </DroppableArea>
+                      ) : (
+                        // Blank on purpose: nothing is shown until somebody
+                        // says which project they mean.
+                        <div className="kb-lane is-blank" />
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+              {!selectedProject && (
+                <p className="kb-pick">
+                  {anyProject
+                    ? 'Pick a project in the Project menu above to see its tasks.'
+                    : 'Create a project to start a board.'}
+                </p>
+              )}
+            </div>
+          </section>
 
-          {bands.length === 0 && (
-            <p className="muted" style={{ padding: '40px 0', textAlign: 'center' }}>
-              No tasks match the current filters.
-            </p>
-          )}
-        </div>
-        </div>
-
-        <DragOverlay>
-          {activeDrag ? <CardBody task={activeDrag} project={projectById[activeDrag.projectId]} dragging /> : null}
-        </DragOverlay>
-      </DndContext>
+          <DragOverlay>
+            {activeDrag ? <CardBody task={activeDrag} project={projectById[activeDrag.projectId]} dragging /> : null}
+          </DragOverlay>
+        </DndContext>
+      </div>
 
       {loggingTask && (
         <ActivityLogger task={loggingTask} userId={userId} onClose={() => setLoggingTask(null)} />
@@ -382,25 +307,27 @@ export default function Board({ projectFilter, initialTagFilter, initialStatusFi
 
 // ─── Column head ──────────────────────────────────────────────────────────
 //
-// Drawn once, above every band. The Board Explorer's head is four things in
-// a row: the dot, the name, a plain white count pill and — only where the
-// project sets one — a WIP chip pushed to the far right. They used to be a
-// single pill reading "4 / 3", which made the count and the policy the same
-// number.
+// The Board Explorer's head is four things in a row: the dot, the name, a
+// plain white count pill and — only where the project sets one — a WIP chip
+// pushed to the far right. They used to be a single pill reading "4 / 3",
+// which made the count and the policy the same number. With no project
+// picked there is nothing to count, so there is no pill.
 
 function ColumnHead({ column, count, project }) {
-  const wip = columnState(project, column.id, count);
+  const wip = columnState(project, column.id, count || 0);
   // The fill rail only appears where it can mean something: with a limit it
   // is how full the column is, and with none there is no denominator, so
   // drawing a bar would be inventing one.
-  const fill = wip.limit ? Math.min(100, Math.round((wip.count / wip.limit) * 100)) : null;
+  const fill = count != null && wip.limit ? Math.min(100, Math.round((wip.count / wip.limit) * 100)) : null;
   return (
     <div>
       <div className={`bx-col-head c-${column.id}`} style={{ background: `var(--c-col-${column.id})` }}>
         <span className="bx-col-dot" style={{ background: `var(--c-st-${column.id === 'todo' ? 'idle' : column.id === 'doing' ? 'doing' : column.id})` }} aria-hidden="true" />
         <span className="bx-col-name">{column.label}</span>
-        <span className="bx-col-count" title={`${count} ${count === 1 ? 'item' : 'items'}`}>{count}</span>
-        {wip.limit != null && (
+        {count != null && (
+          <span className="bx-col-count" title={`${count} ${count === 1 ? 'item' : 'items'}`}>{count}</span>
+        )}
+        {count != null && wip.limit != null && (
           <span
             className={`bx-col-wip${wip.over ? ' over' : wip.at ? ' at' : ''}`}
             title={wip.title}
@@ -420,74 +347,13 @@ function ColumnHead({ column, count, project }) {
   );
 }
 
-// ─── A band: one project (or one phase), collapsible ──────────────────────
-//
-// Collapsed by default. A collapsed band is not silent about what it holds —
-// it prints the same per-column counts the open one would, because folding a
-// project away must not hide how much work is in it.
-
-function Band({ band, open, onToggle, projectById, expandedTaskId, setExpandedTaskId, setLoggingTask, setEditingTask, setEditingActivity, blockedIds }) {
-  const colour = band.color || 'var(--c-text-2)';
-  const counts = COLUMNS
-    .map((c) => ({ label: c.label, n: band.tasks.filter((t) => t.status === c.id).length }))
-    .filter((c) => c.n > 0);
-  return (
-    <div className="bx-band">
-      <button
-        type="button"
-        className="bx-band-bar"
-        style={{ background: colour }}
-        onClick={onToggle}
-        aria-expanded={open}
-      >
-        <span className="bx-band-chev" aria-hidden="true">{open ? '▾' : '▸'}</span>
-        <span className="bx-band-name">{band.name}</span>
-        {!open && (
-          <span className="bx-band-counts">
-            {counts.map((c) => <span key={c.label}>{c.n} {c.label}</span>)}
-          </span>
-        )}
-        <span className="bx-band-total">
-          {band.tasks.length} {band.tasks.length === 1 ? 'item' : 'items'}
-        </span>
-      </button>
-
-      {open && (
-        <div className="bx-cols bx-band-body" style={{ '--bx-n': COLUMNS.length }}>
-          {COLUMNS.map((col) => (
-            <div key={col.id} className={`bx-col-bed c-${col.id}`}>
-              <DroppableArea id={`${col.id}::band::${band.id}`}>
-                {band.tasks
-                  .filter((t) => t.status === col.id)
-                  .map((task) => (
-                    <DraggableCard
-                      key={task.id}
-                      task={task}
-                      project={projectById[task.projectId] || null}
-                      expanded={expandedTaskId === task.id}
-                      onToggleExpand={() => setExpandedTaskId(expandedTaskId === task.id ? null : task.id)}
-                      onLog={() => setLoggingTask(task)}
-                      onEdit={() => setEditingTask(task)}
-                      onEditActivity={(a) => setEditingActivity(a)}
-                      blockedIds={blockedIds}
-                    />
-                  ))}
-              </DroppableArea>
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
-
 // ─── Droppable area ───────────────────────────────────────────────────────
 
 function DroppableArea({ id, children }) {
   const { setNodeRef, isOver } = useDroppable({ id });
   const count = Array.isArray(children) ? children.filter(Boolean).length : (children ? 1 : 0);
   return (
-    <div ref={setNodeRef} className={`bx-band-lane ${isOver ? 'drag-over' : ''}`}>
+    <div ref={setNodeRef} className={`kb-lane ${isOver ? 'drag-over' : ''}`}>
       {children}
       {count === 0 && <div className="bx-empty-lane">—</div>}
     </div>
@@ -565,13 +431,6 @@ export function CardBody({ task, project, expanded, onToggleExpand, onLog, onEdi
 
   return (
     <div className={`bx-kc ${dragging ? 'dragging' : ''} ${task.status === 'done' ? 'is-done' : ''}`}>
-      {/* The project's colour as a rail down the left edge. It says which
-          project the card belongs to before any text is read. */}
-      <span
-        className="bx-kc-rail"
-        style={{ background: project?.color || 'var(--c-border-strong)' }}
-        aria-hidden="true"
-      />
       <div className="bx-kc-top">
         <span className="bx-kc-title">{task.title}</span>
         <span
@@ -634,12 +493,12 @@ export function CardBody({ task, project, expanded, onToggleExpand, onLog, onEdi
         </span>
       </div>
 
-      {/* The 5px bar the mockup ends every in-flight card with, in the
-          project's colour — drawn only when there is progress to draw,
+      {/* The 5px bar the mockup ends every in-flight card with — in one
+          neutral colour, not the project's (on request) — drawn only when there is progress to draw,
           because a 0% bar on every card is furniture. */}
       {task.status !== 'done' && (task.progress || 0) > 0 && (
         <div className="bx-kc-prog" aria-hidden="true">
-          <span style={{ width: `${Math.min(100, task.progress)}%`, background: project?.color || 'var(--c-accent)' }} />
+          <span style={{ width: `${Math.min(100, task.progress)}%`, background: 'var(--c-accent)' }} />
         </div>
       )}
 

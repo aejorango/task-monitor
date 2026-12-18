@@ -21,14 +21,14 @@ const css = () => read('src', 'App.css');
 test('the shell keeps the mockup’s measurements', () => {
   const c = css();
   assert.match(c, /\.te-modal \{[\s\S]*?max-width: 1020px/, 'the modal is 1020px wide');
-  assert.match(c, /\.te-backdrop \{[\s\S]*?background: rgba\(15, 39, 64, 0\.55\)/);
+  assert.match(c, /\.te-backdrop \{[\s\S]*?background: rgba\(0, 0, 0, 0\.4\)/);
   assert.match(c, /\.te-backdrop \{[\s\S]*?padding: 40px 44px/);
   assert.match(c, /\.te-nav \{[\s\S]*?padding: 11px 20px/);
   assert.match(c, /\.te-primary \{[\s\S]*?border-left: 4px solid var\(--c-accent\)/,
     'the orange rail down the primary block');
   assert.match(c, /\.te-body \{[\s\S]*?grid-template-columns: minmax\(0, 1fr\) minmax\(0, 1\.05fr\)/,
     'the right column is the slightly wider one');
-  assert.match(c, /\.te-title \{[\s\S]*?font-size: 21px/);
+  assert.match(c, /\.te-title \{[\s\S]*?font-size: 20px/);
   assert.match(c, /\.te-tab\.is-on \{[\s\S]*?border-bottom-color: var\(--c-accent\)/);
 });
 
@@ -36,12 +36,23 @@ test('the title is the display face, like every other ported heading', () => {
   assert.match(css(), /\.te-title \{[\s\S]*?font-family: var\(--font-display\)/);
 });
 
-/* ── the five tabs, in the mockup's order ───────────────────────────────── */
+/* ── the five tabs: Activity first, then the mockup's order ─────────────── */
 
-test('the right column carries the mockup’s five tabs, in its order', () => {
+test('the right column carries the five tabs, Activity first (on request)', () => {
   const src = editor();
-  const keys = [...src.matchAll(/\{ key: '([a-z]+)',\s+icon:/g)].map((m) => m[1]);
-  assert.deepEqual(keys, ['details', 'ai', 'activity', 'subitems', 'files']);
+  const block = src.slice(src.indexOf('const mtabs = ['), src.indexOf('];', src.indexOf('const mtabs = [')));
+  const keys = [...block.matchAll(/\{ key: '([a-z]+)',\s+label:/g)].map((m) => m[1]);
+  assert.deepEqual(keys, ['activity', 'details', 'ai', 'subitems', 'files']);
+});
+
+test('an existing task opens on Activity; a new one, which has no log yet, on Details', () => {
+  assert.match(editor(), /const \[mtab, setMtab\] = useState\(\(\) => \(task\.id \? 'activity' : 'details'\)\);/);
+});
+
+test('the tabs are their names alone: no icons, no counters (on request)', () => {
+  const src = editor();
+  assert.doesNotMatch(src, /te-tab-icon|te-tab-count|className="te-count"/);
+  assert.doesNotMatch(src, /\{ key: '[a-z]+',\s+icon:/);
 });
 
 /* ── the trap this port actually hit ────────────────────────────────────── */
@@ -49,10 +60,13 @@ test('the right column carries the mockup’s five tabs, in its order', () => {
 test('the nav strip never inverts to white-on-white in dark', () => {
   const c = css();
   // `background: var(--c-text)` with `color: #fff` is navy-on-white in light
-  // and white-on-white in dark — the pitfall CLAUDE.md lists, and the one this
-  // port hit. The strip is chrome: it stays navy in all three theme blocks.
-  assert.match(c, /\.te-nav \{[\s\S]*?background: var\(--c-te-nav\)/);
-  assert.doesNotMatch(c, /\.te-nav \{[\s\S]*?background: var\(--c-text\)/);
+  // and white-on-white in dark — the pitfall CLAUDE.md lists. The strip is a
+  // light surface with ink text now (/blueinnov-professional-design); both
+  // tokens flip together, so it reads in every theme.
+  const nav = c.match(/^\.te-nav \{[^}]*\}/m)[0];
+  assert.match(nav, /background: var\(--c-surface-2\)/);
+  assert.match(nav, /color: var\(--c-text\)/);
+  assert.doesNotMatch(nav, /background: var\(--c-text\)/);
   const navDecls = [...c.matchAll(/--c-te-nav:\s*#16324d/g)];
   assert.equal(navDecls.length, 3, 'declared in :root and BOTH dark blocks');
 });
@@ -112,7 +126,9 @@ test('the old children block went with the design it belonged to', () => {
   // …but the rest of the family stays: ProjectsView and ActivityTimeline are
   // built from it, and some of it is addressed dynamically (`pe-tone-${tone}`).
   assert.match(c, /\.pe-tone-muted/, 'still reachable as pe-tone-${tone}');
-  assert.match(c, /\.pe-pill-amber/, 'still reachable as pe-pill-${tone}');
+  // The project editor's health pills were removed on request, so the whole
+  // `pe-pill-${tone}` family went with them.
+  assert.doesNotMatch(c, /\.pe-pill/);
 });
 
 test('the editor no longer draws the old hero', () => {
@@ -120,4 +136,29 @@ test('the editor no longer draws the old hero', () => {
   assert.doesNotMatch(src, /className="pe-hero/);
   assert.doesNotMatch(src, /className="pe-modal"/);
   assert.match(src, /className="te-modal"/);
+});
+
+/* ── the Activity tab: the log box first, no chips, and what comes next ─── */
+
+test('the log box sits right under the Activity log title, before the next step and the history', () => {
+  const src = editor();
+  const tab = src.slice(src.indexOf("if (mtab === 'activity')"), src.indexOf('// Details'));
+  const at = (needle) => { const i = tab.indexOf(needle); assert.ok(i > 0, needle); return i; };
+  assert.ok(at('te-log-head') < at('<LogComposer') && at('<LogComposer') < at('className="te-next"')
+    && at('className="te-next"') < at('te-log-list'), 'title → log box → next → entries');
+  assert.match(src, /<div className="te-logbox">/);
+});
+
+test('the All · Work logs · Blocked chips are gone (on request)', () => {
+  const src = editor();
+  assert.doesNotMatch(src, /ACT_FILTERS|actFilter|te-chip|te-filters|Nothing matches this filter/);
+  assert.doesNotMatch(css(), /\.te-chip|\.te-filters/);
+});
+
+test('the next step is read off the Swimlane’s own connections, and each one opens', () => {
+  const src = editor();
+  assert.match(src, /nextTasks\(task\.id, allTasks\.map\(\(t\) => \(t\.id === task\.id \? \{ \.\.\.t, links \} : t\)\)\)/);
+  assert.match(src, /className="te-next-task"\s+onClick=\{\(\) => onOpenTask\(t\.id\)\}/);
+  assert.match(src, /if \(next\) onOpenTask\(next\.id\);/, '↑ ↓ move in place too');
+  assert.match(src, /nothing is connected after this task/);
 });

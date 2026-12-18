@@ -23,9 +23,9 @@ const settings = read('src', 'components', 'SettingsView.jsx');
 
 test('the tiles are the mockup’s tiles', () => {
   assert.match(css, /\.ac-tiles \{ display: grid; grid-template-columns: repeat\(4, minmax\(0, 1fr\)\); gap: 12px/);
-  assert.match(css, /\.ac-tile \{[\s\S]*?border-radius: 14px/);
+  assert.match(css, /\.ac-tile \{[\s\S]*?border-radius: 8px/);
   assert.match(css, /\.ac-tile \{[\s\S]*?padding: 14px 16px/);
-  assert.match(css, /\.ac-tile \{[\s\S]*?border-top: 3px solid/);
+  assert.doesNotMatch(css.match(/^\.ac-tile \{[^}]*\}/m)[0], /border-top: 3px/, 'no coloured top edge (professional design)');
   assert.match(css, /\.ac-tile-value \{[\s\S]*?font-size: 24px[\s\S]*?line-height: 1;/);
   assert.match(css, /\.ac-tile-label \{[\s\S]*?font-size: 10px[\s\S]*?letter-spacing: \.05em/);
 });

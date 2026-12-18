@@ -50,12 +50,13 @@ test('a limit of 3 holding 5 reads "5 / 3" and is marked over', () => {
 // count and the policy the same number (T-0145).
 test('the header renders the state, and announces it', () => {
   const src = board();
-  assert.match(src, /const wip = columnState\(project, column\.id, count\);/);
+  // `count` is null when no project is picked (nothing to count), hence `|| 0`.
+  assert.match(src, /const wip = columnState\(project, column\.id, count \|\| 0\);/);
   assert.match(src, /className=\{`bx-col-wip\$\{wip\.over \? ' over' : wip\.at \? ' at' : ''\}`\}/);
   assert.match(src, /aria-label=\{`\$\{column\.label\}: \$\{wip\.title\}`\}/,
     'a colour alone is not a signal — a screen reader needs the sentence');
   assert.match(src, /WIP \{wip\.count\}\/\{wip\.limit\}/);
-  assert.match(src, /\{wip\.limit != null && \(/,
+  assert.match(src, /\{count != null && wip\.limit != null && \(/,
     'no limit, no chip — a count with nothing to compare it to is not a policy');
 });
 
@@ -65,11 +66,12 @@ test('over and at look different from each other, and from normal', () => {
   assert.match(css, /\.bx-col-wip\.over\s*\{[\s\S]*?--c-danger/);
 });
 
-// A limit belongs to a project, so across every project at once "5 / 3" would
-// be comparing a number against a limit it does not belong to.
+// A limit belongs to a project. The Kanban's columns only ever show the one
+// picked in the toolbar's Project menu, so it is that project's limits that apply — and with
+// nothing picked there is no project and no limit.
 test('limits apply only when the board is showing one project', () => {
-  assert.match(board(),
-    /const wipProject = projectFilter === 'all' \? null : projectById\[projectFilter\];/);
+  assert.match(board(), /const wipProject = selectedProject;/);
+  assert.match(board(), /const selectedProject = projectFilter !== 'all' \? projectById\[projectFilter\] \|\| null : null;/);
   assert.equal(columnState(null, 'doing', 5).text, '5', 'no project, no limit, bare count');
 });
 
@@ -84,7 +86,7 @@ test('dropping a sixth warns, and says by how much', () => {
 // The whole point of this row's design: the write still happens.
 test('the drop is never blocked — the status is written, then the warning shown', () => {
   const src = board();
-  const block = src.slice(src.indexOf('if (statusChanged) {'), src.indexOf('if (phaseChanged)'));
+  const block = src.slice(src.indexOf('const handleDragEnd'), src.indexOf('const boardCounts'));
   assert.match(block, /await setTaskStatus\(task, targetStatus\);/, 'the move must still land');
   assert.match(block, /if \(warning\) toast\.info\(warning\);/);
   assert.ok(block.indexOf('await setTaskStatus') < block.indexOf('toast.info'),
@@ -101,7 +103,7 @@ test('the warning is an info toast, not an error', () => {
 
 test('the count the warning talks about is the column before the drop', () => {
   assert.match(board(),
-    /const before = filtered\.filter\(\(t\) => t\.status === targetStatus\)\.length;/);
+    /const before = shown\.filter\(\(t\) => t\.status === targetStatus\)\.length;/);
 });
 
 /* ── the ageing badge ──────────────────────────────────────────────────── */

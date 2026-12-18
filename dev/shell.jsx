@@ -152,9 +152,6 @@ function Harness() {
           </div>
         )}
         status={<>
-          {activeHub?.id === 'board' && (
-            <span className="crumb-chip stuck"><span className="crumb-dot" />2 stuck</span>
-          )}
           <span className={`crumb-live${online ? '' : ' is-off'}`}>{online ? 'Powered by BLUE INNOVATION' : 'offline'}</span>
         </>}
       />
@@ -241,28 +238,19 @@ function ToolbarSample() {
 // Static rows in the real classes: this is what the CSS has to hold, checked
 // without a workspace, a sign-in or a network.
 
-const P = [
-  { id: 'p1', name: 'SBLAF onboarding', color: '#0051BA', rag: 'RED',   pct: 64 },
-  { id: 'p2', name: 'Partner API integration', color: '#e2892e', rag: 'AMBER', pct: 50 },
-  { id: 'p3', name: 'Marketplace redesign', color: '#7B2D8F', rag: 'GREEN', pct: 83 },
+// The My week panel's seven days (components/WeekPanel.jsx) — the Week tab
+// was removed on request and its day columns moved here. Its Main board
+// twin went with the Main board.
+const WEEK = [
+  ['Mon', 'Jul 21', false, [['Migrate legacy loan records', 'high', 'BRIDGED']]],
+  ['Tue', 'Jul 22', true,  [['Finalize disbursement copy', 'medium', 'BRIDGED'], ['Board pack', 'low', 'AIM']]],
+  ['Wed', 'Jul 23', false, []],
+  ['Thu', 'Jul 24', false, [['KYC vendor sign-off', 'medium', 'BRIDGED']]],
+  ['Fri', 'Jul 25', false, []],
+  ['Sat', 'Jul 26', false, []],
+  ['Sun', 'Jul 27', false, []],
 ];
-const ROWS = {
-  p1: [
-    { t: 'Migrate legacy loan records', s: 'stuck', o: ['D', '#e2892e', 'Diana'], due: '12d late', late: true, pct: 35 },
-    { t: 'Finalize disbursement copy',  s: 'stuck', o: ['R', '#1D7CC7', 'Rob'],   due: '3d late', late: true, pct: 60 },
-    { t: 'KYC vendor sign-off',         s: 'todo',  o: null,                      due: 'Jul 24', pct: 0 },
-    { t: 'Eligibility rules draft',     s: 'done',  o: ['M', '#137a36', 'Mary'],  due: 'Jul 12', pct: 100 },
-  ],
-  p2: [
-    { t: 'Sandbox key rotation', s: 'done',  o: ['R', '#1D7CC7', 'Rob'], due: 'Jul 19', pct: 100 },
-    { t: 'Webhook retry logic',  s: 'doing', o: ['R', '#1D7CC7', 'Rob'], due: 'Jul 28', pct: 45 },
-  ],
-  p3: [
-    { t: 'Ship marketplace filter chips', s: 'done',  o: ['T', '#7B2D8F', 'Tim'], due: 'Jul 15', pct: 100 },
-    { t: 'Card A/B setup',                s: 'doing', o: ['P', '#16324d', 'Pam'], due: 'Jul 31', pct: 70 },
-  ],
-};
-const LABEL = { todo: 'To do', doing: 'Working on it', review: 'In review', done: 'Done', stuck: 'Stuck' };
+const WEEK_DOT = { high: 'var(--c-danger)', medium: 'var(--c-amber)', low: 'var(--c-emerald)' };
 const KLABEL = { todo: 'Not started', doing: 'Working on it', review: 'In review', done: 'Done' };
 const KTONE  = { todo: 'navy', doing: 'amber', review: 'info', done: 'green' };
 const STAGES = [
@@ -292,83 +280,81 @@ const TEAM = [
 ];
 
 function DashboardSample() {
-  const [closed, setClosed] = useState({});
   return (
     <>
-      <div className="tiles">
-        <Tile tone="navy"  icon="◈" label="Items in flight" value={23} delta="+4" bar={62} sub="across 4 projects" />
-        <Tile tone="red"   icon="!" label="Blocked"         value={3}  bar={13} sub="oldest 12 days" />
-        <Tile tone="amber" icon="◷" label="Due this week"   value={9}  bar={38} sub="2 unassigned" />
-        <Tile tone="green" icon="✓" label="Throughput"      value={11} delta="5.5h today" bar={78} sub="completed in the last 7 days" />
-      </div>
-
-      <section className="mboard">
-        <div className="mboard-head">
-          <h2 className="mboard-title">Main board</h2>
-          <span className="mboard-chip">grouped by project</span>
-          <div className="mboard-legend">
-            <span className="sbadge sbadge-todo">To do</span>
-            <span className="sbadge sbadge-doing">Working on it</span>
-            <span className="sbadge sbadge-done">Done</span>
-          </div>
+      {/* From Claude — components/ClaudeDraftsPanel.jsx: a Claude session,
+          drafted by the connector's hook, waiting for Accept. */}
+      <section className="dcard cd-panel" aria-label="Work from Claude, waiting to be logged">
+        <div className="dcard-head">
+          <h2 className="dcard-title">From Claude</h2>
+          <span className="cd-count">1 waiting</span>
         </div>
-        <div className="mboard-cols">
-          <span /><span>Item</span><span>Status</span><span>Owner</span><span>Due</span><span>Progress</span>
-        </div>
-        {P.map((g) => (
-          <div key={g.id}>
-            <div
-              className="mboard-group"
-              role="button"
-              tabIndex={0}
-              aria-expanded={!closed[g.id]}
-              onClick={() => setClosed((c) => ({ ...c, [g.id]: !c[g.id] }))}
-            >
-              <span className={`mboard-chev${closed[g.id] ? '' : ' open'}`} aria-hidden="true">▸</span>
-              <span className="mboard-group-name" style={{ color: g.color }}>{g.name}</span>
-              <span className="mboard-group-count">{ROWS[g.id].length} items</span>
-              <span className={`ragchip ragchip-${g.rag.toLowerCase()}`}>{g.rag}</span>
-              <span className="mboard-group-pct">{g.pct}% complete</span>
+        <ul className="cd-list">
+          <li className="cd-item">
+            <div className="cd-meta"><span className="cd-source">Claude Code · sblaf-migration</span><span className="cd-time">1h 24m active</span></div>
+            <div className="cd-heading">Map borrower IDs for the legacy import</div>
+            <div className="cd-fields">
+              <label className="cd-field cd-field-task"><span className="cd-label">Task</span>
+                <select className="select cd-input" defaultValue="t1"><option value="t1">SBLAF onboarding · Migrate legacy loan records</option></select></label>
+              <label className="cd-field cd-field-num"><span className="cd-label">Hours</span><input className="input cd-input" type="number" defaultValue="1.4" /></label>
+              <label className="cd-field cd-field-date"><span className="cd-label">Date</span><input className="input cd-input" type="date" defaultValue="2026-07-24" /></label>
             </div>
-            {!closed[g.id] && ROWS[g.id].map((r, i) => (
-              <div key={r.t} className={`mboard-row${i % 2 ? ' alt' : ''}`} role="button" tabIndex={0}>
-                <span className="mboard-rail" style={{ background: g.color }} aria-hidden="true" />
-                <span className="mboard-cell">
-                  <span className={`mboard-check${r.s === 'done' ? ' on' : ''}`} aria-hidden="true">{r.s === 'done' ? '✓' : ''}</span>
-                </span>
-                <span className={`mboard-item${r.s === 'done' ? ' done' : ''}`}>{r.t}</span>
-                <span className="mboard-cell"><span className={`sbadge sbadge-${r.s}`}>{LABEL[r.s]}</span></span>
-                <span className="mboard-cell mboard-owner">
-                  {r.o
-                    ? <><span className="mboard-av" style={{ background: r.o[1] }}>{r.o[0]}</span><span className="mboard-owner-name">{r.o[2]}</span></>
-                    : <span className="mboard-owner-none">Unassigned</span>}
-                </span>
-                <span className={`mboard-due${r.late ? ' late' : ''}`}>{r.due}</span>
-                <span className="mboard-cell mboard-prog">
-                  <span className="mboard-track">
-                    <span className="mboard-fill" style={{ width: `${r.pct}%`, background: r.pct === 100 ? 'var(--c-done)' : g.color }} />
-                  </span>
-                  <span className="mboard-pct">{r.pct}%</span>
-                </span>
+            <label className="cd-field"><span className="cd-label">What was done</span>
+              <textarea className="input cd-summary" rows={3} defaultValue="Mapped the 2019 borrower IDs onto the new schema; 14 records had no match." /></label>
+            <div className="cd-actions">
+              <button type="button" className="btn btn-sm">Discard</button>
+              <button type="button" className="btn btn-sm cd-accept">Accept</button>
+            </div>
+          </li>
+        </ul>
+      </section>
+
+      <section className="dcard myweek" aria-label="My week">
+        <div className="dcard-head myweek-head">
+          <h2 className="dcard-title">My week</h2>
+          <span className="myweek-nav">
+            <button className="cmd" title="The week before this one" aria-label="The week before this one">←</button>
+            <span className="myweek-title">Jul 21 – 27</span>
+            <button className="cmd" title="The week after this one" aria-label="The week after this one">→</button>
+          </span>
+        </div>
+        <div className="myweek-grid">
+          {WEEK.map(([wd, date, today, cards]) => (
+            <section key={wd} className={`myweek-day${today ? ' is-today' : ''}`}>
+              <header className="myweek-day-head">
+                <span className="myweek-day-name">{wd}</span>
+                <span className="myweek-day-date">{date}</span>
+                {cards.length > 0 && <span className="myweek-day-count">{cards.length}</span>}
+              </header>
+              <div className="myweek-day-body">
+                {cards.length === 0
+                  ? <p className="myweek-day-empty" aria-hidden="true">—</p>
+                  : cards.map(([t, pr, ws]) => (
+                    <article key={t} className="myweek-card">
+                      <div className="myweek-card-top">
+                        <span className="myweek-card-dot" style={{ background: WEEK_DOT[pr] }} aria-hidden="true" />
+                        <span className="myweek-card-title">{t}</span>
+                      </div>
+                      <div className="myweek-card-meta"><span className="myweek-card-ws">{ws}</span></div>
+                    </article>
+                  ))}
               </div>
-            ))}
-          </div>
-        ))}
+            </section>
+          ))}
+        </div>
       </section>
 
       <div className="db-split">
         <section className="dcard">
           <div className="dcard-head">
             <h2 className="dcard-title">Delivery pipeline</h2>
-            <span className="pipe-chip">3 of 5 stages healthy</span>
           </div>
-          <p className="dcard-sub">Items flowing through BRIDGED — Q3 roadmap right now.</p>
           <div className="stage-flow">
             {STAGES.map((st) => (
               <div key={st.name} className={`stage stage-${st.tone}`}>
                 <div className="stage-name">{st.name}</div>
                 <div className="stage-count">{st.count}</div>
-                <div className="stage-state">{st.state}</div>
+                {(st.tone === 'red' || st.tone === 'amber') && <div className="stage-state">{st.state}</div>}
               </div>
             ))}
           </div>
@@ -406,7 +392,6 @@ function DashboardSample() {
           </section>
           <section className="dcard">
             <h2 className="dcard-title">Team utilization</h2>
-            <p className="dcard-sub">Against 35h weekly capacity</p>
             <div className="util">
               {TEAM.map(([ini, color, name, pct, tone]) => (
                 <div key={name} className="util-row">
@@ -460,10 +445,7 @@ function ProjectsSample() {
 
       <div className="ptable">
         <div className="ptable-bar">
-          <button className="pill pill-accent">+ New project</button>
           <button className="pill">◫ Group: Segment</button>
-          <button className="pill">⚙ Segments</button>
-          <span className="ptable-count">4 projects shown</span>
         </div>
         <div className="ptable-cols">
           <span>Project</span><span>Health</span><span>Team</span>
@@ -484,7 +466,7 @@ function ProjectsSample() {
               <div key={r.n} className={`ptable-row${i % 2 ? ' alt' : ''}`} role="button" tabIndex={0}>
                 <span className="ptable-rail" style={{ background: r.c }} aria-hidden="true" />
                 <span className="ptable-name-cell">
-                  <span className="ptable-icon" style={{ background: r.c }} aria-hidden="true">{r.ic}</span>
+                  <span className="ptable-icon" aria-hidden="true">{r.ic}</span>
                   <span className="ptable-name-text">
                     <span className="ptable-name">{r.n}</span>
                     <span className="ptable-meta">{r.meta}</span>
@@ -549,108 +531,81 @@ const CARDS = {
   ],
 };
 
-const BANDS = [
-  { id: 'sblaf',   name: 'SBLAF onboarding', color: '#0051BA', open: true },
-  { id: 'partner', name: 'Partner API',      color: '#e2892e', open: false },
-  { id: 'market',  name: 'Marketplace',      color: '#7B2D8F', open: false },
+const KPROJECTS = [
+  { id: 'sblaf',   name: 'SBLAF onboarding', color: '#0051BA' },
+  { id: 'partner', name: 'Partner API',      color: '#e2892e' },
+  { id: 'market',  name: 'Marketplace',      color: '#7B2D8F' },
 ];
 const ST_CLASS = { todo: 'st-todo', doing: 'st-doing', review: 'st-review', done: 'st-done' };
 const PRIO_CLASS = { high: 'p-high', medium: 'p-med', low: 'p-low' };
 
+// The Kanban's twin: the four status columns, empty until a project is
+// picked. In the app the pick is the toolbar's Project menu; this static
+// sample has no toolbar, so a plain select stands in for it.
 function BoardSample() {
-  const [open, setOpen] = useState({ sblaf: true });
+  const [picked, setPicked] = useState(null);
+  const proj = KPROJECTS.find((p) => p.id === picked) || null;
+  const cardsOf = (col) => (proj ? (CARDS[col] || []).filter((k) => k.c === proj.color) : []);
   return (
-    <div className="bx-board">
-      <div className="bx-cols" style={{ '--bx-n': COLS.length }}>
-        {COLS.map((c) => (
-          <div key={c.id}>
-            <div className="bx-col-head" style={{ background: `var(--c-col-${c.id})` }}>
-              <span className="bx-col-dot" style={{ background: `var(--c-st-${c.id === 'todo' ? 'idle' : c.id})` }} />
-              <span className="bx-col-name">{c.label}</span>
-              <span className="bx-col-count">{c.count}</span>
-              {c.limit != null && (
-                <span className={`bx-col-wip${c.state === 'is-over' ? ' over' : ''}`}>
-                  WIP {c.count}/{c.limit}
-                </span>
-              )}
-            </div>
-            {c.fill != null && (
-              <div className="bx-col-rule">
-                <span style={{ width: `${c.fill}%`, background: c.state === 'is-over' ? 'var(--c-st-stuck)' : 'var(--c-st-done)' }} />
-              </div>
-            )}
-          </div>
-        ))}
-      </div>
-
-      {BANDS.map((b) => {
-        const isOpen = !!open[b.id];
-        const counts = COLS
-          .map((c) => ({ label: c.label, n: (CARDS[c.id] || []).filter((k) => k.c === b.color).length }))
-          .filter((c) => c.n > 0);
-        const total = COLS.reduce((n, c) => n + (CARDS[c.id] || []).filter((k) => k.c === b.color).length, 0);
-        return (
-          <div key={b.id} className="bx-band">
-            <button
-              type="button"
-              className="bx-band-bar"
-              style={{ background: b.color }}
-              aria-expanded={isOpen}
-              onClick={() => setOpen((o) => ({ ...o, [b.id]: !o[b.id] }))}
-            >
-              <span className="bx-band-chev">{isOpen ? '▾' : '▸'}</span>
-              <span className="bx-band-name">{b.name}</span>
-              {!isOpen && (
-                <span className="bx-band-counts">
-                  {counts.map((c) => <span key={c.label}>{c.n} {c.label}</span>)}
-                </span>
-              )}
-              <span className="bx-band-total">{total} items</span>
-            </button>
-            {isOpen && (
-              <div className="bx-cols bx-band-body" style={{ '--bx-n': COLS.length }}>
-                {COLS.map((c) => (
-                  <div key={c.id} className={`bx-col-bed c-${c.id}`}>
-                    <div className="bx-band-lane">
-                      {(CARDS[c.id] || []).filter((k) => k.c === b.color).map((k) => (
-                        <div key={k.t} className={`bx-kc${c.id === 'done' ? ' is-done' : ''}`}>
-                          <span className="bx-kc-rail" style={{ background: k.c }} />
-                          <div className="bx-kc-top">
-                            <span className="bx-kc-title">{k.t}</span>
-                            <span className={`bx-kc-prio ${PRIO_CLASS[k.prio] || 'p-med'}`} />
-                          </div>
-                          <div className="bx-kc-chips">
-                            <span className={`bx-st ${ST_CLASS[c.id]}`}>{KLABEL[c.id]}</span>
-                            {(k.flags || []).map((f) => <span key={f} className="bx-flag f-red">{f}</span>)}
-                          </div>
-                          <div className="bx-kc-foot">
-                            <AvatarStack people={[{ id: k.who || 'Diana', name: k.who || 'Diana' }]} size={22} />
-                            <span className={`bx-kc-due${k.late ? ' late' : ''}`}>{k.due}</span>
-                            <span className="bx-kc-meta">
-                              {c.id === 'done' ? <span className="tc-tick">✓</span> : (k.who || 'Diana')}
-                            </span>
-                          </div>
-                          {k.pct != null && (
-                            <div className="bx-kc-prog"><span style={{ width: `${k.pct}%`, background: k.c }} /></div>
-                          )}
-                          <div className="task-card-actions">
-                            <button className="btn btn-sm btn-ghost">▶</button>
-                            <button className="btn btn-sm btn-ghost">+ Log</button>
-                            <button className="btn btn-sm btn-ghost">Edit</button>
-                          </div>
-                        </div>
-                      ))}
-                      {(CARDS[c.id] || []).filter((k) => k.c === b.color).length === 0 && (
-                        <div className="bx-empty-lane">—</div>
-                      )}
-                    </div>
+    <div className="kb">
+      <section className="bcard kanban">
+        <div className="kanban-head">
+          <span className="bx-h">{proj ? proj.name : 'Board'}</span>
+          <select aria-label="Project" value={picked || ''} onChange={(e) => setPicked(e.target.value || null)}>
+            <option value="">All projects</option>
+            {KPROJECTS.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+          </select>
+          {proj && <span className="bx-note">drag a card to change its status</span>}
+        </div>
+        <div className="bx-board">
+          <div className="bx-cols kb-cols" style={{ '--bx-n': COLS.length }}>
+            {COLS.map((c) => (
+              <div key={c.id} className="kb-col">
+                <div>
+                  <div className="bx-col-head" style={{ background: `var(--c-col-${c.id})` }}>
+                    <span className="bx-col-dot" style={{ background: `var(--c-st-${c.id === 'todo' ? 'idle' : c.id})` }} />
+                    <span className="bx-col-name">{c.label}</span>
+                    {proj && <span className="bx-col-count">{cardsOf(c.id).length}</span>}
                   </div>
-                ))}
+                </div>
+                <div className={`bx-col-bed c-${c.id}`}>
+                  <div className={`kb-lane${proj ? '' : ' is-blank'}`}>
+                    {cardsOf(c.id).map((k) => (
+                      <div key={k.t} className={`bx-kc${c.id === 'done' ? ' is-done' : ''}`}>
+                        <div className="bx-kc-top">
+                          <span className="bx-kc-title">{k.t}</span>
+                          <span className={`bx-kc-prio ${PRIO_CLASS[k.prio] || 'p-med'}`} />
+                        </div>
+                        <div className="bx-kc-chips">
+                          <span className={`bx-st ${ST_CLASS[c.id]}`}>{KLABEL[c.id]}</span>
+                          {(k.flags || []).map((f) => <span key={f} className="bx-flag f-red">{f}</span>)}
+                        </div>
+                        <div className="bx-kc-foot">
+                          <AvatarStack people={[{ id: k.who || 'Diana', name: k.who || 'Diana' }]} size={22} />
+                          <span className={`bx-kc-due${k.late ? ' late' : ''}`}>{k.due}</span>
+                          <span className="bx-kc-meta">
+                            {c.id === 'done' ? <span className="tc-tick">✓</span> : (k.who || 'Diana')}
+                          </span>
+                        </div>
+                        {k.pct != null && (
+                          <div className="bx-kc-prog"><span style={{ width: `${k.pct}%`, background: 'var(--c-accent)' }} /></div>
+                        )}
+                        <div className="task-card-actions">
+                          <button className="btn btn-sm btn-ghost">▶</button>
+                          <button className="btn btn-sm btn-ghost">+ Log</button>
+                          <button className="btn btn-sm btn-ghost">Edit</button>
+                        </div>
+                      </div>
+                    ))}
+                    {proj && cardsOf(c.id).length === 0 && <div className="bx-empty-lane">—</div>}
+                  </div>
+                </div>
               </div>
-            )}
+            ))}
           </div>
-        );
-      })}
+          {!proj && <p className="kb-pick">Pick a project in the Project menu above to see its tasks.</p>}
+        </div>
+      </section>
     </div>
   );
 }
@@ -1151,7 +1106,6 @@ function WorkloadSample() {
     <section className="wl-card">
       <div className="wl-head">
         <span className="wl-title">Workload · 19–25 Oct 2026</span>
-        <span className="wl-cap">cap 40h a person</span>
       </div>
       <div className="wl-rows">
         {WL_SAMPLE.map((p) => {
@@ -1253,7 +1207,7 @@ function CalendarSample() {
               </div>
               <div className="cal-cell-tasks">
                 {(CAL_DUE[day] || []).map(([title, status, color]) => (
-                  <button key={title} className={`cal-task cal-task-${status}`} style={{ '--task-color': color }}>
+                  <button key={title} className={`cal-task cal-task-${status}`}>
                     {title}
                   </button>
                 ))}
@@ -1346,7 +1300,6 @@ function GanttSample() {
           <Fragment key={g.name}>
             <div className="gc-group">
               <span className="gc-group-name">
-                <span className="gc-dot" style={{ background: g.color }} />
                 {g.name}
                 <span className="gc-group-count">{g.bars.length}</span>
               </span>
@@ -1357,7 +1310,6 @@ function GanttSample() {
               return (
                 <div key={title} className={`gc-row${alt % 2 ? '' : ' alt'}`}>
                   <div className="gc-label">
-                    <span className="gc-dot" style={{ background: color }} />
                     <span className="gc-name">{title}</span>
                     <Avatar id={who} name={who} size={20} />
                   </div>
@@ -1426,7 +1378,7 @@ function WbsSample() {
         <div key={proj}>
           <button type="button" className="wbs-proj" aria-expanded="true">
             <span className="wbs-chev">▾</span>
-            <span className="wbs-badge" style={{ background: color }}>WBS</span>
+            <span className="wbs-badge">WBS</span>
             <span className="wbs-proj-name" style={{ color: ink(color) }}>{proj}</span>
             <span className="wbs-count">{phases.reduce((n, [, items]) => n + items.length, 0)} items</span>
           </button>
@@ -1576,20 +1528,47 @@ function GoalsSample() {
               <div className="gl-lbl">Now</div>
               <div className="gl-now">{g.done}/{g.total}</div>
             </div>
+            <div className="gl-band-cell gl-band-now">
+              <div className="gl-lbl">Logged</div>
+              <div className="gl-now">{g.krs.reduce((n, k) => n + (k[1] == null ? 0 : Math.round(k[1] / 10)), 0)}h</div>
+            </div>
           </div>
           <div className="gl-lbl gl-krs-lbl">Key results</div>
           <div className="gl-krs">
-            {g.krs.map(([t, pct, tone]) => (
-              <div key={t}>
+            {g.krs.map(([t, pct, tone], k) => {
+              // The first key result is drawn opened, to show its projects.
+              const isOpen = k === 0 && pct != null;
+              return (
+              <div key={t} className={`gl-kr${isOpen ? ' is-open' : ''}`}>
                 <div className="gl-kr-top">
-                  <span className="gl-kr-name">{t}</span>
+                  {pct == null ? (
+                    <span className="gl-kr-name"><span className="gl-kr-caret is-none" /><span className="gl-kr-text">{t}</span></span>
+                  ) : (
+                    <button type="button" className="gl-kr-name gl-kr-toggle" aria-expanded={isOpen}>
+                      <span className="gl-kr-caret" aria-hidden="true"><svg width="10" height="10" viewBox="0 0 10 10"><path d="M3.5 2 L6.5 5 L3.5 8" /></svg></span>
+                      <span className="gl-kr-text">{t}</span>
+                    </button>
+                  )}
                   <span className={`gl-kr-pct tone-ink-${tone}`}>{pct == null ? '—' : `${pct}%`}</span>
+                  <span className="gl-kr-hours">{pct == null ? '—' : `${Math.round(pct / 10)}h`}</span>
                 </div>
                 <div className="gl-kr-track">
                   {pct != null && <span className={`gl-kr-bar tone-fill-${tone}`} style={{ width: `${pct}%` }} />}
                 </div>
+                {isOpen && (
+                  <ul className="gl-kr-projects">
+                    {[['SBLAF onboarding', pct + 6, 'green', 5], ['BRIDGED Q3', pct - 6, 'amber', 3]].map(([n, p, tn, h]) => (
+                      <li key={n} className="gl-kr-proj">
+                        <button type="button" className="gl-kr-proj-name" title={`Open ${n}`}>{n}</button>
+                        <span className={`gl-kr-pct tone-ink-${tn}`}>{p}%</span>
+                        <span className="gl-kr-hours">{h}h</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
               </div>
-            ))}
+              );
+            })}
           </div>
           {g.unmeasured > 0 && (
             <p className="gl-unmeasured">

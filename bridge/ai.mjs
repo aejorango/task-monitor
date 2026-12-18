@@ -307,7 +307,9 @@ function callClaudeCode(system, userPrompt, { web = false } = {}) {
     try {
       child = spawn(cliBin(), claudeCliArgs(system, userPrompt, { web }), {
         timeout,
-        env: { ...process.env },
+        // TASK_MONITOR_NO_DRAFT: the app's own quick questions to the CLI are
+        // not work anybody did, so the Task Monitor session hook skips them.
+        env: { ...process.env, TASK_MONITOR_NO_DRAFT: '1' },
       });
     } catch (e) {
       return reject(new Error(`Claude Code CLI failed to start: ${e.message}`));

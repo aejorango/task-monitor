@@ -91,11 +91,14 @@ test('the bar says where its number came from', () => {
     'a percentage that changed for an invisible reason is a percentage nobody trusts');
 });
 
-test('clicking a child opens it the way everything else opens a task', () => {
+test('clicking a child opens it the way everything else in the editor opens a task', () => {
   const src = editor();
-  assert.match(src, /onClick=\{\(\) => \{ onClose\(\); requestOpenTask\(c\.id\); \}\}/);
-  assert.match(src, /import \{ requestOpenTask \} from '\.\.\/services\/openTask'/,
+  assert.match(src, /onClick=\{\(\) => onOpenTask\(c\.id\)\}/);
+  // In place, by the editor itself: OPEN_TASK_EVENT is heard only by the
+  // Kanban, so closing and firing it left every other page with no editor.
+  assert.doesNotMatch(src, /requestOpenTask\(/,
     'navigating by hand is how three surfaces come to behave differently');
+  assert.match(src, /key=\{current\.id \|\| 'new'\}/, 'a new task is a fresh panel, not the last one’s state');
 });
 
 /* ── the table ─────────────────────────────────────────────────────────── */

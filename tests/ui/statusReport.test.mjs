@@ -7,30 +7,16 @@ import path from 'node:path';
 const root = path.resolve(import.meta.dirname, '..', '..');
 const dash = fs.readFileSync(path.join(root, 'src', 'components', 'DashboardView.jsx'), 'utf8');
 
-test('the Dashboard offers a status report', () => {
-  assert.match(dash, /<ExportButton/);
-  assert.match(dash, /label="Status report"/);
-  assert.match(dash, /kind="document"/, 'a report, not a spreadsheet');
-});
+// The Dashboard's Report button was removed on request (it carries no
+// commands now). The status report is not lost: Reports → Library builds it
+// from the same digest.
+const library = fs.readFileSync(path.join(root, 'src', 'components', 'LibraryView.jsx'), 'utf8');
 
-test('the report is named for the workspace and the day', () => {
-  assert.match(dash, /baseName=\{statusReportFileBase\(activeWorkspace\?\.name\)\}/);
-});
-
-test('it is built from the same digest the app shows', () => {
-  assert.match(dash, /buildDigest\(\{/);
-  assert.match(dash, /buildStatusReport\(digest, \{/,
-    'computing the numbers twice is how a report starts disagreeing with the app');
-});
-
-test('the AI narrative is passed only when there is one', () => {
-  assert.match(dash, /narrative: aiOutput\?\.trim\(\) \|\| null/);
-});
-
-test('building it is deferred until somebody asks', () => {
-  assert.match(dash, /const buildStatusReportDoc = \(\) => \{/,
-    'a function, not a value — the digest is not computed on every render');
-  assert.match(dash, /build=\{buildStatusReportDoc\}/);
+test('the status report lives in Reports → Library, not on the Dashboard', () => {
+  assert.doesNotMatch(dash, /<ExportButton/);
+  assert.doesNotMatch(dash, /<PageActions>/);
+  assert.match(library, /buildStatusReport\(/);
+  assert.match(library, /statusReportFileBase\(/);
 });
 
 test('the report offers the document formats, PDF among them', async () => {

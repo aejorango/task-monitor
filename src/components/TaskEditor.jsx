@@ -41,7 +41,7 @@ import { usePresence } from '../hooks/usePresence';
 import ActivityTimeline, { fmtDay } from './ActivityTimeline';
 import { formatHours, formatVariance, normalizeEstimate, variance } from '../services/effort';
 import { CHILD_OF, PARENT_OF, explainRollup, rollup } from '../services/taskTree';
-import { requestOpenTask } from '../services/openTask';
+import { nextTasks } from '../services/nodeGraph';
 import { useToast } from './Toast';
 import AddToNotebookButton from './AddToNotebookButton';
 import { friendlyError } from '../services/access';
@@ -82,11 +82,6 @@ const PRIORITY_META = {
   medium: { label: 'Medium priority', tone: 'amber' },
   high:   { label: 'High priority',   tone: 'red' },
 };
-const ACT_FILTERS = [
-  { key: 'all',     label: 'All' },
-  { key: 'work',    label: 'Work logs' },
-  { key: 'blocked', label: 'Blocked' },
-];
 
 /**
  * A task that does not exist yet.
@@ -108,7 +103,28 @@ export function newTaskDraft({ workspaceId, projectId = '', phaseId = '', plan =
   };
 }
 
+// The editor, and which task it is showing. Moving to another task — ↑ ↓, a
+// promoted subitem, the Activity tab's "Next" — happens HERE, in place, by
+// remounting the panel on that task. It used to close the editor and fire
+// OPEN_TASK_EVENT, which only the Kanban listens for: opened from the WBS,
+// the Calendar, the Gantt, the Swimlane or the Dashboard, the editor simply
+// closed and nothing opened.
 export default function TaskEditor({ task, projects, onClose }) {
+  const { tasks: allTasks } = useTasks();
+  const [openId, setOpenId] = useState(null);
+  const current = (openId && allTasks.find((t) => t.id === openId)) || task;
+  return (
+    <TaskEditorPanel
+      key={current.id || 'new'}
+      task={current}
+      projects={projects}
+      onClose={onClose}
+      onOpenTask={setOpenId}
+    />
+  );
+}
+
+function TaskEditorPanel({ task, projects, onClose, onOpenTask }) {
   // No id means it has never been written: the same form, in create mode. The
   // things that need a document to exist — comments, the activity log, delete,
   // duplicate, presence — say so rather than being silently broken.
@@ -153,9 +169,10 @@ export default function TaskEditor({ task, projects, onClose }) {
   const [tagInput, setTagInput]       = useState('');
   const [subtaskInput, setSubtaskInput] = useState('');
   const [saving, setSaving] = useState(false);
-  const [actFilter, setActFilter] = useState('all');
-  // Which right-hand tab is open. The mockup's own MTABS order.
-  const [mtab, setMtab] = useState('details');
+  // Which right-hand tab is open. An existing task opens on its Activity log
+  // (on request: what has been done is what you open a task to see); a new
+  // one has no log yet, so it opens on Details, where its fields are.
+  const [mtab, setMtab] = useState(() => (task.id ? 'activity' : 'details'));
   const [assignOpen, setAssignOpen] = useState(false);
   // A dropdown closes when you click anywhere else, like every other one.
   const assignRef = useRef(null);
@@ -203,21 +220,16 @@ export default function TaskEditor({ task, projects, onClose }) {
   // Tasks elsewhere that name this one as a dependency — the "blocks" side.
   const blocksTasks = allTasks.filter((t) => (t.dependsOn || []).includes(task.id));
 
-  const doneSubtasks  = subtasks.filter((s) => s.done).length;
-
   // A promoted subtask is still part of this task (T-0141): the rollup counts
   // the checklist AND the tasks that were promoted out of it, so promoting one
   // does not silently move the parent's progress.
   const tree = rollup({ ...task, subtasks }, allTasks);
   const completionPct = tree.units === 0 ? null : tree.progress;
 
-  // ── Derived health for the hero pills, KPI strip and tree bars ────────────
+  // ── Derived health for the hero pills and tree bars ────────────────────────
   const today = todayLocal();
   const overdueDays = (status !== 'done' && planEnd && planEnd < today)
     ? daysBetween(planEnd, today)
-    : null;
-  const daysLeft = (status !== 'done' && planEnd && planEnd >= today)
-    ? daysBetween(today, planEnd)
     : null;
   const progressPct = status === 'done' ? 100 : (completionPct ?? task.progress ?? 0);
 
@@ -238,12 +250,19 @@ export default function TaskEditor({ task, projects, onClose }) {
     (a) => (a.attachments || []).map((f) => ({ ...f, _date: a.date })),
   ), [activities]);
 
-  const shownActivities = useMemo(() => {
-    const sorted = [...activities].sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
-    if (actFilter === 'work')    return sorted.filter((a) => (a.hoursSpent || 0) > 0);
-    if (actFilter === 'blocked') return sorted.filter((a) => a.completionStatus === 'blocked' || a.bottleneckRemarks);
-    return sorted;
-  }, [activities, actFilter]);
+  // Newest first. The All · Work logs · Blocked chips were removed on request.
+  const shownActivities = useMemo(
+    () => [...activities].sort((a, b) => String(b.date || '').localeCompare(String(a.date || ''))),
+    [activities],
+  );
+
+  // What comes after this task on the Swimlane: the next step, named under the
+  // log box. Read with this editor's own unsaved links, so a "blocks" link
+  // added a moment ago counts before it is saved.
+  const after = useMemo(
+    () => nextTasks(task.id, allTasks.map((t) => (t.id === task.id ? { ...t, links } : t))),
+    [task.id, allTasks, links],
+  );
 
   // Sibling counts for the hierarchy tree.
   const projectTasks = selectedProject ? allTasks.filter((t) => t.projectId === selectedProject.id) : [];
@@ -257,37 +276,6 @@ export default function TaskEditor({ task, projects, onClose }) {
 
   const statusMeta   = STATUS_META[status] || STATUS_META.todo;
   const priorityMeta = PRIORITY_META[priority] || PRIORITY_META.medium;
-
-  const kpis = [
-    {
-      label: 'Progress',
-      value: `${progressPct}%`,
-      delta: subtasks.length ? `${doneSubtasks}/${subtasks.length} subtasks` : 'no checklist',
-      tone: progressPct >= 100 ? 'green' : progressPct > 0 ? 'amber' : 'muted',
-    },
-    {
-      label: 'Logged',
-      value: `${loggedHours.toFixed(1)}h`,
-      delta: `${activities.length} session${activities.length === 1 ? '' : 's'}`,
-      tone: 'navy',
-    },
-    {
-      label: overdueDays !== null ? 'Overdue' : 'Days left',
-      value: overdueDays !== null ? `${overdueDays}d`
-        : daysLeft !== null ? `${daysLeft}d`
-        : status === 'done' ? '✓' : '—',
-      delta: planEnd ? `due ${fmtDay(planEnd)}` : 'no due date',
-      tone: overdueDays !== null ? 'red' : status === 'done' ? 'green' : daysLeft !== null && daysLeft <= 2 ? 'amber' : 'navy',
-    },
-    {
-      label: 'Blockers',
-      value: String(blockedBy.length),
-      delta: blockedBy.length
-        ? `waiting on ${blockedBy.length} task${blockedBy.length === 1 ? '' : 's'}`
-        : 'clear to start',
-      tone: blockedBy.length ? 'red' : 'green',
-    },
-  ];
 
   const addTag = (t) => {
     const trimmed = t.trim();
@@ -576,14 +564,15 @@ export default function TaskEditor({ task, projects, onClose }) {
     title: 'Save this task’s entries as a spreadsheet, a PDF or a CSV',
   };
 
-  // ── The five right-hand tabs, straight from the mockup's MTABS ───────────
-  const fileCount = attachments.length;
+  // ── The five right-hand tabs: the mockup's MTABS, Activity moved first ───
+  // (on request). The tabs are their names alone (on request): no icons, no
+  // counters.
   const mtabs = [
-    { key: 'details',  icon: '▤', label: 'Details' },
-    { key: 'ai',       icon: '✦', label: 'AI' },
-    { key: 'activity', icon: '⏱', label: 'Activity', count: activities.length ? String(activities.length) : '' },
-    { key: 'subitems', icon: '✓', label: 'Subitems', count: subtasks.length ? `${doneSubtasks}/${subtasks.length}` : '' },
-    { key: 'files',    icon: '◫', label: 'Files',    count: fileCount ? String(fileCount) : '' },
+    { key: 'activity', label: 'Activity' },
+    { key: 'details',  label: 'Details' },
+    { key: 'ai',       label: 'AI' },
+    { key: 'subitems', label: 'Subitems' },
+    { key: 'files',    label: 'Files' },
   ];
 
   // What the status FIELD prints. The same function the Kanban card, the WBS
@@ -606,9 +595,7 @@ export default function TaskEditor({ task, projects, onClose }) {
   const myIndex = siblings.findIndex((t) => t.id === task.id);
   const goSibling = (step) => {
     const next = siblings[myIndex + step];
-    if (!next) return;
-    onClose();
-    requestOpenTask(next.id);
+    if (next) onOpenTask(next.id);
   };
 
   const tabPanel = () => {
@@ -688,7 +675,7 @@ export default function TaskEditor({ task, projects, onClose }) {
                   // Close this editor and ask whatever is on screen to open the
                   // child — the same two steps search results and the inbox
                   // use, so all three behave identically.
-                  onClick={() => { onClose(); requestOpenTask(c.id); }}
+                  onClick={() => onOpenTask(c.id)}
                   title={`Open “${c.title}”`}
                 >
                   <span className="te-item-title">{c.title}</span>
@@ -732,7 +719,7 @@ export default function TaskEditor({ task, projects, onClose }) {
           <div className="te-log-head">
             <span className="te-log-icon" aria-hidden="true">⏱</span>
             <span className="te-log-title">Activity log</span>
-            <span className="te-count" style={{ marginLeft: 'auto' }}>{activities.length}</span>
+            <span style={{ marginLeft: 'auto' }} />
             {/* The WBS used to open a read-only table over this task with an
                 Export ▾ on it; clicking a row opens THIS editor now, so the
                 export came with it rather than being lost. `build` runs only
@@ -742,27 +729,8 @@ export default function TaskEditor({ task, projects, onClose }) {
             )}
           </div>
 
-          <div className="te-filters">
-            {ACT_FILTERS.map((f) => (
-              <button
-                key={f.key}
-                type="button"
-                className={`te-chip${actFilter === f.key ? ' is-on' : ''}`}
-                onClick={() => setActFilter(f.key)}
-              >{f.label}</button>
-            ))}
-          </div>
-
-          <div className="te-log-list">
-            {shownActivities.length === 0 ? (
-              <p className="te-empty">
-                {activities.length === 0 ? 'Nothing logged yet.' : 'Nothing matches this filter.'}
-              </p>
-            ) : (
-              <ActivityTimeline activities={shownActivities} onSelect={setEditingActivity} />
-            )}
-          </div>
-
+          {/* The log box sits right under the title (on request), so logging
+              is the first thing on the tab, not something under the history. */}
           {isNew ? (
             <p className="te-hint">Hours are logged against a saved task — create this one first.</p>
           ) : (
@@ -771,6 +739,40 @@ export default function TaskEditor({ task, projects, onClose }) {
               task={{ ...task, title: title.trim() || task.title, projectId: projectId || null, phaseId: phaseId || null, status }}
             />
           )}
+
+          {!isNew && (
+            <p className="te-next">
+              <span className="te-next-lbl">Next</span>
+              {after.open.length > 0 ? (
+                <>
+                  {after.open.slice(0, 2).map((t, i) => (
+                    <span key={t.id} className="te-next-item">
+                      {i > 0 && <span aria-hidden="true"> · </span>}
+                      <button
+                        type="button"
+                        className="te-next-task"
+                        onClick={() => onOpenTask(t.id)}
+                        title={`Open ${t.title}`}
+                      >{t.title}</button>
+                    </span>
+                  ))}
+                  {after.open.length > 2 && <span className="te-next-more"> and {after.open.length - 2} more</span>}
+                </>
+              ) : after.done > 0 ? (
+                <span className="te-next-none">everything after this task is done</span>
+              ) : (
+                <span className="te-next-none">nothing is connected after this task — link one on the Swimlane</span>
+              )}
+            </p>
+          )}
+
+          <div className="te-log-list">
+            {shownActivities.length === 0 ? (
+              <p className="te-empty">Nothing logged yet.</p>
+            ) : (
+              <ActivityTimeline activities={shownActivities} onSelect={setEditingActivity} />
+            )}
+          </div>
         </div>
       );
     }
@@ -1104,9 +1106,7 @@ export default function TaskEditor({ task, projects, onClose }) {
                   className={`te-tab${mtab === t.key ? ' is-on' : ''}`}
                   onClick={() => setMtab(t.key)}
                 >
-                  <span className="te-tab-icon" aria-hidden="true">{t.icon}</span>
                   <span>{t.label}</span>
-                  {t.count && <span className="te-tab-count">{t.count}</span>}
                 </button>
               ))}
             </div>
@@ -1158,7 +1158,7 @@ function TreeBar({ pct, color }) {
   );
 }
 
-// Inline composer pinned above the activity timeline: comment + hours, one
+// The log box, attached under the Activity log title: comment + hours, one
 // click to log. Goes through addActivity so the task's denormalized counters
 // stay in sync in the same batch.
 function LogComposer({ userId, task }) {
@@ -1189,7 +1189,7 @@ function LogComposer({ userId, task }) {
   };
 
   return (
-    <div className="te-log">
+    <div className="te-logbox">
       <input
         className="input input-sm te-log-note"
         value={comment}

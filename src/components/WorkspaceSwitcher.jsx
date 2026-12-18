@@ -28,11 +28,13 @@ export default function WorkspaceSwitcher({ workspaces, activeId, onSwitch, onMa
           {allOn ? <AllIcon /> : <WorkspaceIcon workspace={active} />}
           <div className="ws-info">
             <div className="ws-name">{allOn ? 'All workspaces' : (active?.name || 'No workspace')}</div>
-            <div className="ws-sub">
-              {allOn
-                ? `${live.length} workspace${live.length === 1 ? '' : 's'} · new in ${active?.name || '—'}`
-                : `${active?.members?.length || 0} member${active?.members?.length === 1 ? '' : 's'}`}
-            </div>
+            {/* No member count under the name (/blueinnov-professional-design:
+                no statistics in the chrome) — it is in the menu below and on
+                Settings → Members. The All-workspaces line stays, because it
+                says where a NEW item will be written, which is not a statistic. */}
+            {allOn && (
+              <div className="ws-sub">New items go to {active?.name || '—'}</div>
+            )}
           </div>
           <span className="ws-chevron">▾</span>
         </button>

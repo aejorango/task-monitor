@@ -1,4 +1,4 @@
-// src/components/TutorialView.jsx — Dashboard → Tutorial (T-0158).
+// src/components/TutorialView.jsx — Settings → Tutorial (T-0158; on the Dashboard until moved on request).
 //
 // The Dashboard Explorer's Tutorial tab, ported panel for panel: a 292px
 // lesson rail with a real progress bar, the active lesson as a navy-headed

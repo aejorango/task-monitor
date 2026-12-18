@@ -1,0 +1,149 @@
+// src/components/ClaudeDraftsPanel.jsx — Dashboard: the work Claude did,
+// waiting to be logged.
+//
+// Each Claude Code session on a connected Mac leaves a DRAFT (written by the
+// connector's session hook, or by Claude's log_work tool in a chat). Here it
+// is one click: Accept files it as a real activity entry on its task — hours,
+// summary and date already filled in, all editable — and Discard drops it,
+// with Undo. A draft that does not know its task asks for one, and can
+// remember the answer for its folder so the next session in it does not ask.
+//
+// The panel draws nothing at all when there is nothing waiting.
+import { useMemo, useState } from 'react';
+import { useAuth, useAllWorkspaceProjects, useAllWorkspaceTasks } from '../hooks/useTasks';
+import { useActivityDrafts } from '../hooks/useClaudeConnector';
+import {
+  acceptActivityDraft, discardActivityDraft, linkClaudeFolder, restoreActivityDraft,
+} from '../services/firebase';
+import { connectorError, draftSource, fmtMinutes, pickableTasks } from '../services/claudeConnector';
+import { useToast } from './Toast';
+import InfoTip from './InfoTip';
+
+export default function ClaudeDraftsPanel() {
+  const drafts = useActivityDrafts();
+  const { tasks } = useAllWorkspaceTasks();
+  const { projects } = useAllWorkspaceProjects();
+  const taskById = useMemo(() => Object.fromEntries(tasks.map((t) => [t.id, t])), [tasks]);
+  const options = useMemo(() => {
+    const byId = Object.fromEntries(projects.map((p) => [p.id, p]));
+    return pickableTasks(tasks, byId);
+  }, [tasks, projects]);
+
+  if (!drafts.length) return null;
+  return (
+    <section className="dcard cd-panel" aria-label="Work from Claude, waiting to be logged">
+      <div className="dcard-head">
+        <h2 className="dcard-title">From Claude</h2>
+        <span className="cd-count">{drafts.length} waiting</span>
+        <InfoTip label="About these drafts">
+          <p>Each Claude session on your connected Mac becomes a draft here: the time it really took (pauses over ten minutes are left out), what was asked, and what was done.</p>
+          <p>Nothing is in your activity log until you press <strong>Accept</strong>. Change the hours or the words first if you like.</p>
+        </InfoTip>
+      </div>
+      <ul className="cd-list">
+        {drafts.map((d) => (
+          <DraftRow key={d.id} draft={d} task={d.taskId ? taskById[d.taskId] : null} options={options} taskById={taskById} />
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+export function DraftRow({ draft, task: linked, options, taskById }) {
+  const { userId } = useAuth();
+  const toast = useToast();
+  const [taskId, setTaskId] = useState(linked && !linked.deleted ? linked.id : '');
+  const [hours, setHours] = useState(String(draft.hours ?? ''));
+  const [summary, setSummary] = useState(draft.summary || '');
+  const [date, setDate] = useState(draft.date || '');
+  const [remember, setRemember] = useState(true);
+  const [busy, setBusy] = useState(false);
+
+  const task = taskId ? taskById[taskId] : null;
+  const picked = !!task && task.id !== draft.taskId;
+  // What was asked heads it: a session's title is set once and can be about
+  // something else by the time this part of it happened.
+  const heading = draft.prompt || draft.title || 'Claude session';
+  const hoursNum = Number(hours);
+  const canAccept = !!task && hoursNum > 0 && !busy;
+
+  const accept = async () => {
+    setBusy(true);
+    try {
+      await acceptActivityDraft(userId, task, draft, {
+        hours: hoursNum, summary: summary === draft.summary ? undefined : summary, date,
+      });
+      if (picked && remember && draft.cwd) await linkClaudeFolder(userId, draft.cwd, task).catch(() => {});
+      toast.success(`Logged ${hoursNum}h on “${task.title}”.`);
+    } catch (err) {
+      toast.error(connectorError(err, 'Could not log that. Try again.'));
+      setBusy(false);
+    }
+  };
+
+  const discard = async () => {
+    setBusy(true);
+    try {
+      await discardActivityDraft(draft.id);
+      toast.success('Draft discarded.', { undo: () => restoreActivityDraft(draft.id) });
+    } catch (err) {
+      toast.error(connectorError(err, 'Could not discard it.'));
+      setBusy(false);
+    }
+  };
+
+  const fid = `cd-${draft.id}`;
+  return (
+    <li className="cd-item">
+      <div className="cd-meta">
+        <span className="cd-source">{draftSource(draft)}</span>
+        {draft.activeMinutes > 0 && <span className="cd-time">{fmtMinutes(draft.activeMinutes)} active</span>}
+        {draft.title && draft.prompt && <span className="cd-session" title={draft.title}>{draft.title}</span>}
+      </div>
+      <div className="cd-heading" title={draft.prompt || heading}>{heading}</div>
+
+      <div className="cd-fields">
+        <label className="cd-field cd-field-task" htmlFor={`${fid}-task`}>
+          <span className="cd-label">Task</span>
+          <select id={`${fid}-task`} className="select cd-input" value={taskId} onChange={(e) => setTaskId(e.target.value)}>
+            <option value="">Choose a task…</option>
+            {linked && linked.status === 'done' && <option value={linked.id}>{linked.title}</option>}
+            {options.map((o) => <option key={o.id} value={o.id}>{o.project} · {o.title}</option>)}
+          </select>
+        </label>
+        <label className="cd-field cd-field-num" htmlFor={`${fid}-hours`}>
+          <span className="cd-label">Hours</span>
+          <input id={`${fid}-hours`} className="input cd-input" type="number" min="0" step="0.1" value={hours} onChange={(e) => setHours(e.target.value)} />
+        </label>
+        <label className="cd-field cd-field-date" htmlFor={`${fid}-date`}>
+          <span className="cd-label">Date</span>
+          <input id={`${fid}-date`} className="input cd-input" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+        </label>
+      </div>
+
+      <label className="cd-field" htmlFor={`${fid}-sum`}>
+        <span className="cd-label">What was done</span>
+        <textarea id={`${fid}-sum`} className="input cd-summary" rows={3} value={summary} onChange={(e) => setSummary(e.target.value)} />
+      </label>
+      {draft.files?.length > 0 && (
+        <div className="cd-files" title={draft.files.join('\n')}>
+          {draft.files.length} file{draft.files.length === 1 ? '' : 's'} changed: {draft.files.slice(0, 3).join(', ')}{draft.files.length > 3 ? ' …' : ''}
+        </div>
+      )}
+
+      <div className="cd-actions">
+        {picked && draft.cwd && (
+          <label className="cd-remember">
+            <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
+            Always log work in {draft.folder || 'this folder'} to this task
+          </label>
+        )}
+        <button type="button" className="btn btn-sm" onClick={discard} disabled={busy}
+          aria-label={`Discard the draft “${heading}”`} title="Discard this draft">Discard</button>
+        <button type="button" className="btn btn-sm cd-accept" onClick={accept} disabled={!canAccept}
+          aria-label={`Accept and log the draft “${heading}”`}
+          title={task ? `Log it on “${task.title}”` : 'Choose a task first'}>Accept</button>
+      </div>
+    </li>
+  );
+}

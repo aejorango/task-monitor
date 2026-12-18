@@ -1,4 +1,6 @@
-// T-0131 / NEW-020 — My Week, on screen.
+// T-0131 / NEW-020 — My Week, on screen. Since its tab was removed on
+// request it is the Dashboard's "My week" panel (components/WeekPanel.jsx):
+// the seven day columns moved onto the Overview, the rails did not.
 //
 //   1. Given tasks assigned to the user in two different workspaces
 //   2. When they open My Week
@@ -18,7 +20,7 @@ import { setupDom, teardownDom, mount, muteConsoleError, text } from './dom.mjs'
 
 const root = path.resolve(import.meta.dirname, '..', '..');
 const read = (...p) => fs.readFileSync(path.join(root, ...p), 'utf8');
-const view = () => read('src', 'components', 'MyWeekView.jsx');
+const view = () => read('src', 'components', 'WeekPanel.jsx');
 
 setupDom();
 
@@ -40,39 +42,24 @@ const WORKSPACES = [
 
 /* ── the page exists, and can be found ─────────────────────────────────── */
 
-test('My Week is in the registry, so the sidebar and ⌘K both get it', () => {
-  const entry = VIEW_REGISTRY.find((v) => v.id === 'my-week');
-  assert.ok(entry, 'a page kept out of the registry is unreachable from search');
-  assert.equal(entry.label, 'My Week');
-  assert.ok(isKnownView('my-week'), 'otherwise the hash is a not-found');
+test('the week is a panel on the Overview, and its old address forwards there', () => {
+  assert.ok(!VIEW_REGISTRY.some((v) => v.id === 'my-week'), 'the tab and its page are gone');
+  assert.ok(!fs.existsSync(path.join(root, 'src', 'components', 'MyWeekView.jsx')));
+  assert.ok(isKnownView('my-week'), 'a bookmark is a redirect, not a not-found');
+  assert.match(read('src', 'services', 'views.js'), /'my-week': 'dashboard'/);
+  assert.match(read('src', 'components', 'DashboardView.jsx'), /<WeekPanel \/>/);
 
-  const target = NAV_TARGETS.find((t) => t.view === 'my-week');
-  assert.ok(target, 'NAV_TARGETS is derived — if this fails the derivation broke');
-  for (const phrase of ['my tasks', 'assigned to me', 'mine']) {
+  // ⌘K still finds it, on the page that now holds it.
+  const target = NAV_TARGETS.find((t) => t.view === 'dashboard');
+  for (const phrase of ['my week', 'my tasks', 'mine']) {
     assert.ok(target.words.includes(phrase), `⌘K should find it by "${phrase}"`);
   }
 });
 
-test('it is routed and code-split like every other view', () => {
-  const app = read('src', 'App.jsx');
-  assert.match(app, /const MyWeekView\s+= lazy\(\(\) => import\('\.\/components\/MyWeekView'\)\)/,
-    'every non-Board view is lazy');
-  assert.match(app, /route\.view === 'my-week'\s+&& <MyWeekView \/>/);
-});
-
 test('it is deliberately not given a project filter', () => {
   // The whole point is that it spans workspaces; a one-project filter would be
-  // the opposite of what the page is for.
-  const app = read('src', 'App.jsx');
-  assert.doesNotMatch(app, /<MyWeekView projectFilter/);
+  // the opposite of what the panel is for.
   assert.doesNotMatch(view(), /projectFilter/);
-});
-
-test('the page name for a crash is derived, not listed a second time', () => {
-  const app = read('src', 'App.jsx');
-  assert.match(app, /RENDERABLE_VIEWS\.map\(\(v\) => \[v\.id, v\.label\]\)/);
-  assert.doesNotMatch(app, /wbs: 'WBS', goals: 'Goals'/,
-    'the hand-kept map had already drifted — Task table and others were missing');
 });
 
 /* ── what it reads ─────────────────────────────────────────────────────── */
@@ -104,7 +91,7 @@ test('the Calendar was moved onto the same helper rather than left as a copy', (
 
 /* ── the week it draws ─────────────────────────────────────────────────── */
 //
-// MyWeekView itself needs a live workspace to render, so what is checked here
+// The panel itself needs a live workspace to render, so what is checked here
 // is the shape it is handed and the markup contract it renders against — the
 // same split the task table uses.
 
@@ -132,22 +119,12 @@ test('the card renders the workspace name it was given', () => {
   // The card is what makes the mixing legible; a card that drops the workspace
   // makes the whole screen ambiguous.
   assert.match(view(), /\{task\.workspaceName\}/);
-  assert.match(view(), /--ws-color/, 'and its colour, so the eye can group them');
 });
 
-test('nothing falls off the screen: both rails are rendered', () => {
-  assert.equal(week.unscheduled.length, 1);
-  assert.equal(week.overdue.length, 1);
-  assert.match(view(), /title="No date yet"/);
-  assert.match(view(), /Still open from before/);
-  assert.match(view(), /id=\{DAY_UNSCHEDULED\}/, 'the rail must accept a drop, to un-schedule');
-});
-
-test('you cannot drop a task INTO overdue', () => {
-  // Dragging out of it onto a day is the point; dropping back in would be
-  // asking the app to make something late.
-  assert.match(view(), /disabled: !id/);
-  assert.match(view(), /id=\{null\}[\s\S]{0,200}Still open from before/);
+test('the rails stayed behind: the panel is the seven days', () => {
+  const code = view().replace(/^\s*\/\/.*$/gm, '');
+  assert.doesNotMatch(code, /No date yet|Still open from before|DAY_UNSCHEDULED/);
+  assert.match(view(), /week\.days\.map/);
 });
 
 test('today is marked and the weekend is drawn, not dropped', () => {
@@ -167,13 +144,6 @@ test('the week arrows say which way they go', () => {
   // T-0121's rule: the glyph and the name must agree.
   assert.match(view(), /aria-label="The week before this one"\s*\n\s*>←</);
   assert.match(view(), /aria-label="The week after this one"\s*\n\s*>→</);
-});
-
-test('an empty week says so in plain language, and says what fills it', () => {
-  const empty = buildMyWeek({ tasks: [], userId: ACE, workspaces: WORKSPACES, today: TODAY });
-  assert.equal(empty.counts.total, 0);
-  assert.match(view(), /Nothing is assigned to you/);
-  assert.match(view(), /the moment somebody puts your name on one/);
 });
 
 test('a failed move is reported in a plain sentence, not an SDK one', () => {
@@ -202,29 +172,21 @@ test('a drag in progress is visible, and the overlay is not itself draggable', (
 
 /* ── it renders ────────────────────────────────────────────────────────── */
 
-test('the view mounts without a workspace and says it is loading', async () => {
-  const { default: MyWeekView } = await import('../../src/components/MyWeekView.jsx');
+test('the panel mounts without a workspace and says it is loading', async () => {
+  const { default: WeekPanel } = await import('../../src/components/WeekPanel.jsx');
   const { ToastProvider } = await import('../../src/components/Toast.jsx');
-  const ui = await mount(h(ToastProvider, null, h(MyWeekView)));
-  assert.match(text(ui.container), /Loading your week…|Nothing is assigned to you/,
+  const ui = await mount(h(ToastProvider, null, h(WeekPanel)));
+  assert.match(text(ui.container), /Loading your week…|My week/,
     'it must not throw before the data arrives');
   ui.unmount();
 });
 
-/* ── T-0132: it is actually in the sidebar ─────────────────────────────── */
-
-test('My Week is one click from the first page you land on', async () => {
-  const { hubForView, HUBS } = await import('../../src/services/views.js');
-  // Since T-0143 every page belongs to a hub, so "not swallowed into a group"
-  // is no longer the question — the question is WHICH hub. My Week belongs with
-  // the Dashboard, so it is a tab away from where the app opens, not buried
-  // under Board or Reports where nobody looking for their own week would go.
-  assert.equal(hubForView('my-week')?.id, 'dashboard');
-  const tabs = HUBS.find((h) => h.id === 'dashboard').tabs.map((t) => t.view);
-  assert.ok(tabs.indexOf('my-week') <= 1, 'it should sit right beside Overview');
-});
-
-test('it sits next to Dashboard, which is where you look first thing', async () => {
-  const ids = VIEW_REGISTRY.map((v) => v.id);
-  assert.equal(ids[ids.indexOf('my-week') - 1], 'dashboard');
+test('the Overview opens on My week: no counter tiles and no brief line above it', () => {
+  // Removed on request (minimalism). The brief sentence moved behind the
+  // title's ⓘ; the Tile component itself stays, other pages use it.
+  const dash = read('src', 'components', 'DashboardView.jsx');
+  assert.doesNotMatch(dash, /<div className="tiles">/);
+  assert.doesNotMatch(dash, /db-brief-line/);
+  assert.match(dash, /<PageSubtitle>[\s\S]*?\{brief\}[\s\S]*?<\/PageSubtitle>/);
+  assert.match(dash, /export function Tile\(/);
 });

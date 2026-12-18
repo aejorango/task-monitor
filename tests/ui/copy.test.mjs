@@ -101,8 +101,10 @@ test('no component renders a caught error object directly into JSX', () => {
   assert.deepEqual(offenders, []);
 });
 
-test('the two AI surfaces go through describeAiFailure', () => {
-  for (const name of ['DashboardView.jsx', 'AiHelper.jsx']) {
+// The Dashboard's "Plan my day" was removed on request, so it is no longer
+// an AI surface; Reports → Summary's AI assist is, and it is checked here.
+test('the AI surfaces go through describeAiFailure', () => {
+  for (const name of ['ReviewView.jsx', 'AiHelper.jsx']) {
     const src = fs.readFileSync(path.join(componentsDir, name), 'utf8');
     assert.match(src, /describeAiFailure\(/, `${name} still shows the raw message`);
     assert.match(src, /isOperator/, `${name} must know who it is talking to`);

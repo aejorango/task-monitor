@@ -161,7 +161,7 @@ export default function TableView({ projectFilter, initialTagFilter }) {
             {...exportPropsFor(sorted, 'activity-log', {
               projectById, taskById, projectName: projectById[projectFilter]?.name || null,
             })}
-            label="Export all"
+            label="Export"
             className="cmd"
           />
       </PageActions>

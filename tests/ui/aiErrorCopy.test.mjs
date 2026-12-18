@@ -92,7 +92,6 @@ test('the operator is shown the thing they can actually fix', async () => {
 // ─── and every AI surface goes through it ───────────────────────────────────
 
 const AI_SURFACES = [
-  ['DashboardView.jsx', 'Plan my day with AI'],
   ['AiHelper.jsx', 'the topbar AI bulb'],
   ['AiTaskGenerator.jsx', 'the task generator'],
   ['TaskAiPanel.jsx', 'the task AI panel'],
