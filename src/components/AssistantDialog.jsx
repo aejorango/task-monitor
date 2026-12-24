@@ -1,5 +1,6 @@
 // src/components/AssistantDialog.jsx — one piece of prepared work, and the
-// decision about it: Approve, Modify, Later or Decline.
+// decision about it: Approve, Modify, Later or Decline. AssistantPreparing is
+// the same window a moment earlier, while the task is still being read.
 //
 // It draws and it asks; it writes nothing. Every decision is handed back, and
 // components/AssistantBell.jsx does it. The first thing focus lands on is the
@@ -13,6 +14,14 @@ import { KINDS, LATER, blockedBecause, fromLocalInput, laterAt, toLocalInput, wh
 
 const FIELDS = ['to', 'subject', 'body', 'planStart', 'planEnd', 'remindAt'];
 const pickFields = (item) => Object.fromEntries(FIELDS.map((k) => [k, item[k] ?? '']));
+
+/** What it was prepared from, so the person knows how far to trust it. */
+function readLine({ readLogs, readComments }) {
+  if (readLogs === undefined) return '';
+  const n = (k, one, many) => `${k} ${k === 1 ? one : many}`;
+  if (!readLogs && !readComments) return ' Prepared from the task itself: nothing has been logged or said on it yet.';
+  return ` Prepared after reading ${n(readLogs, 'log entry', 'log entries')} and ${n(readComments || 0, 'comment', 'comments')} on the task.`;
+}
 
 export default function AssistantDialog({
   item, waiting = 1, now, aiReady = false,
@@ -80,13 +89,14 @@ export default function AssistantDialog({
       <p className="as-meta">
         <span className="as-kind">{kind.label}</span>
         {item.projectName && <span>{item.projectName}</span>}
-        <span>{item.remindAt > now ? `Set for ${whenLabel(item.remindAt, new Date(now))}` : 'Ready now'}</span>
+        <span>{item.postponed && item.remindAt > now ? `Set for ${whenLabel(item.remindAt, new Date(now))}` : 'Ready now'}</span>
         {waiting > 1 && <span>{waiting - 1} more waiting</span>}
       </p>
-      {item.why && <p className="as-why">{item.why}</p>}
       {item.taskId && item.taskTitle && (
         <p className="as-task">For <button type="button" className="as-link" onClick={() => onOpenTask(changes())}>{item.taskTitle}</button></p>
       )}
+      {item.stands && <p className="as-why">{item.stands}</p>}
+      {item.why && <p className="as-why">{item.why}</p>}
 
       {!editing && (
         <div className="as-work">
@@ -149,8 +159,36 @@ export default function AssistantDialog({
         </div>
       )}
 
-      <p className="as-hint">{kind.hint}</p>
+      <p className="as-hint">{kind.hint}{readLine(item)}</p>
       {error && <p className="as-error" role="alert">{error}</p>}
+    </Modal>,
+    document.body,
+  );
+}
+
+/** The window while the work is being made, or why it could not be. */
+export function AssistantPreparing({ task, left = 1, problem = '', onRetry, onOpenTask, onClose }) {
+  const latest = useRef(onClose);
+  useEffect(() => { latest.current = onClose; });
+  const close = useCallback(() => latest.current?.(), []);
+  return createPortal(
+    <Modal title={task ? task.title : 'Preparing your work'} wide className="as-dialog" onClose={close}
+      footer={<>
+        {task && <button type="button" className="btn" onClick={onOpenTask}>Open task</button>}
+        <span className="as-spring" />
+        {problem && onRetry && <button type="button" className="btn btn-primary" onClick={onRetry}>Try again</button>}
+      </>}
+    >
+      <button type="button" className="as-close" onClick={close} aria-label="Close. It goes on in the bell." title="Close. It goes on in the bell.">×</button>
+      {problem
+        ? <p className="as-error" role="alert">{problem}</p>
+        : <div role="status">
+          <p className="as-why">{task
+            ? 'Reading everything on this task: its description, activity log, comments and linked tasks.'
+            : `Reading the history of ${left === 1 ? 'your task' : `${left} tasks`} and preparing the next step for each.`}</p>
+          <p className="as-why">The work opens here for you to approve, modify or decline. This usually takes under a minute. You can close this and carry on.</p>
+          <div className="as-progress" aria-hidden="true"><span /></div>
+        </div>}
     </Modal>,
     document.body,
   );

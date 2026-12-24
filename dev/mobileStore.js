@@ -123,21 +123,21 @@ let state = {
   // The assistant: one of each kind waiting, one for later, one started.
   assistantDays: { [`u-ace_${T}`]: { status: 'done' } },
   assistant: [
-    { id: 'as-1', userId: ME, kind: 'email', status: 'pending', date: T, remindAt: Date.now() - 5 * 60000,
-      title: 'Chase the KYC vendor sign-off', why: 'It is a day late, and the loan migration is waiting on it.',
+    { id: 'as-1', userId: ME, readLogs: 3, readComments: 1, kind: 'email', status: 'pending', date: T, remindAt: Date.now() - 5 * 60000,
+      title: 'Chase the KYC vendor sign-off', stands: 'The agreement was drafted and sent to the vendor. Nobody has confirmed the signature.', why: 'It is a day late, and the loan migration is waiting on it.',
       taskId: 't-2', taskTitle: 'KYC vendor MSA sign-off', projectId: 'p-sblaf', projectName: 'SBLAF onboarding', workspaceId: 'ws-1',
       toName: 'Mia Santos', to: 'mia@example.test', subject: 'KYC vendor agreement: can we close it today?',
       body: 'Hi Mia,\n\nThe KYC vendor agreement was due yesterday, and the loan record migration cannot finish without it.\n\nCould you tell me what is still open, and whether we can have it signed by [day]?\n\nThank you,\nAce' },
-    { id: 'as-2', userId: ME, kind: 'document', status: 'pending', date: T, remindAt: Date.now() - 4 * 60000,
+    { id: 'as-2', userId: ME, readLogs: 0, readComments: 0, kind: 'document', status: 'pending', date: T, remindAt: Date.now() - 4 * 60000,
       title: 'Write the webhook retry policy', why: 'Due tomorrow, and the partner checklist refers to it.',
       taskId: 't-5', taskTitle: 'Webhook retry policy doc', projectId: 'p-api', projectName: 'Partner API', workspaceId: 'ws-1',
       body: 'You are a technical writer for a lending platform.\n\n## Deliverable\nA two-page webhook retry policy for partner engineers.' },
     // Its task was due three days ago, so the bell must NOT show this one.
-    { id: 'as-3', userId: ME, kind: 'schedule', status: 'pending', date: T, remindAt: Date.now() - 3 * 60000,
+    { id: 'as-3', userId: ME, readLogs: 1, readComments: 2, kind: 'schedule', status: 'pending', date: T, remindAt: Date.now() - 3 * 60000,
       title: 'Give the loan migration a real date', why: 'It is three days late with 3.5 hours left.',
       taskId: 't-1', taskTitle: 'Migrate legacy loan records', projectId: 'p-sblaf', projectName: 'SBLAF onboarding', workspaceId: 'ws-1',
       planStart: at(0), planEnd: at(4) },
-    { id: 'as-4', userId: ME, kind: 'report', status: 'pending', date: T, remindAt: Date.now() + 3 * 3600000,
+    { id: 'as-4', userId: ME, readLogs: 2, readComments: 0, kind: 'report', status: 'pending', date: T, remindAt: Date.now() + 3 * 3600000,
       title: 'Send the SBLAF status report', why: 'The project is red and nobody has had an update this week.',
       taskId: 't-3', taskTitle: 'De-dup borrower records', projectId: 'p-sblaf', projectName: 'SBLAF onboarding', workspaceId: 'ws-1' },
     { id: 'as-5', userId: ME, kind: 'document', status: 'approved', date: T, remindAt: Date.now() - 3 * 3600000,
@@ -358,10 +358,15 @@ const CALLS = {
     await CALLS.updateAssistantItem(item.id, { status: 'done' });
   },
   async getTaskOnce(id) { return state.tasks.find((t) => t.id === id && !t.deleted) || null; },
-  async getAssistantContext(ids) {
-    const here = (x) => ids.includes(wsOf(x));
-    return { tasks: state.tasks.filter(here), projects: state.projects.filter(here), goals: state.goals };
+  async getAllTasksOnce(ids) { return state.tasks.filter((t) => !t.deleted && ids.includes(wsOf(t))); },
+  async getTaskHistory(t) {
+    const near = [...(t.dependsOn || []), ...(t.links || []).map((l) => l.targetId)];
+    return {
+      logs: state.activities.filter((x) => x.taskId === t.id), comments: state.comments.filter((c) => c.taskId === t.id),
+      goals: state.goals, related: state.tasks.filter((x) => near.includes(x.id)),
+    };
   },
+  async getAssistantItemsForTask(userId, taskId) { return state.assistant.filter((i) => i.taskId === taskId); },
   async getReportData(ws, since) {
     return { tasks: state.tasks.filter(inOne(ws)), projects: state.projects.filter(inOne(ws)), activities: state.activities.filter((x) => inOne(ws)(x) && x.date >= since) };
   },

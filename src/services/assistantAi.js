@@ -2,39 +2,21 @@
 // goes through services/ai.js like the rest of the app; the wording and the
 // checking of the answers are the pure services/assistant.js.
 import { askAI, askAIJson } from './ai';
-import { generateClaudePromptFull } from './anthropic';
-import { emailPrompt, normalizePicks, pickPrompt, readEmail, rewritePrompt } from './assistant';
+import { preparePrompt, readEmail, readPrepared, rewritePrompt } from './assistant';
 
-/** Choose the day's work. Short on purpose: the drafts are written one by one after it. */
-export async function pickWork(ctx) {
-  const { system, user } = pickPrompt(ctx);
-  const { data } = await askAIJson(system, user, { maxTokens: 1500, meta: { kind: 'assistant-plan' } });
+/** Read one task's whole history and come back with its next step, written. */
+export async function prepareWork({ task, project, history, dossier, directory = [], me, now = new Date() }) {
+  const { system, user } = preparePrompt({ dossier, people: directory.map((p) => p.name), me, now });
+  const { data } = await askAIJson(system, user, { maxTokens: 4000, meta: { kind: 'assistant-prepare', taskId: task.id } });
   // Names went to the model; the addresses behind them never left the app.
-  return normalizePicks(data, { ...ctx, people: ctx.directory || [] });
-}
-
-/** The words for one item: { subject, body }, or {} for a kind that needs none. */
-export async function writeDraft(item, { task = null, project = null, me = '' } = {}) {
-  if (item.kind === 'email') {
-    const { system, user } = emailPrompt(item, { task, me });
-    const { data } = await askAIJson(system, user, { maxTokens: 900, meta: { kind: 'assistant-email', taskId: item.taskId } });
-    return readEmail(data) || {};
-  }
-  if (item.kind === 'document') {
-    const out = await generateClaudePromptFull({
-      task: task || { id: null, title: item.title, description: item.why },
-      projectName: project?.name, projectDescription: project?.description,
-      subtasks: (task?.subtasks || []).filter(Boolean),
-    });
-    // A stand-in answer is not a draft: leave it blank and let the pop-up say so.
-    return out.degraded ? {} : { body: out.text };
-  }
-  return {};
+  const item = readPrepared(data, { task, project, people: directory, dossier, history, now });
+  if (!item) throw new Error('The AI did not return something you could approve. Please try again.');
+  return item;
 }
 
 /** Change a draft as asked. Throws when nothing usable came back, so the old words stay. */
-export async function rewriteDraft(item, instruction) {
-  const { system, user } = rewritePrompt(item, instruction);
+export async function rewriteDraft(item, instruction, dossier = '') {
+  const { system, user } = rewritePrompt(item, instruction, dossier);
   const meta = { kind: 'assistant-rewrite', taskId: item.taskId };
   if (item.kind === 'email') {
     const { data } = await askAIJson(system, user, { maxTokens: 1200, meta });

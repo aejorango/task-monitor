@@ -15,7 +15,7 @@ const root = path.resolve(import.meta.dirname, '..', '..');
 const read = (...p) => fs.readFileSync(path.join(root, ...p), 'utf8');
 
 setupDom();
-const { default: AssistantDialog } = await import('../../src/components/AssistantDialog.jsx');
+const { default: AssistantDialog, AssistantPreparing } = await import('../../src/components/AssistantDialog.jsx');
 const h = React.createElement;
 let quiet;
 before(() => { quiet = muteConsoleError(); });
@@ -90,28 +90,52 @@ test('closing keeps what was typed', async () => {
 });
 
 test('the bell is on every page, for the operator only, and the phone has none yet', () => {
-  assert.match(read('src', 'components', 'AppShell.jsx'), /<AssistantBell userId=\{userId\} navigate=\{navigate\} \/>/);
+  assert.match(read('src', 'components', 'AppShell.jsx'), /<AssistantBell userId=\{userId\} \/>/);
   const bell = read('src', 'components', 'AssistantBell.jsx');
   assert.match(bell, /if \(!isOperator \|\| !prefs\.enabled\) return null;\s*return <Bell/, 'nobody else even opens the listener');
   assert.match(read('src', 'components', 'SettingsView.jsx'), /show\('assistant'\) && isSuperadmin/);
 });
 
-test('the due tasks are at the top of the list, live, and open in place', () => {
+test('while a task is being read the window says so, and a failure can be tried again', async () => {
+  const calls = [];
+  const props = { task: { id: 't1', title: 'MSA' }, onRetry: () => calls.push('retry'), onOpenTask: () => calls.push('open'), onClose: () => calls.push('close') };
+  const working = await mount(h(AssistantPreparing, props));
+  assert.match(document.querySelector('.as-dialog [role="status"]').textContent, /activity log, comments/);
+  working.unmount();
+  const view = await mount(h(AssistantPreparing, { ...props, problem: 'The AI is away.' }));
+  const buttons = [...document.querySelectorAll('.as-dialog button')];
+  assert.equal(document.querySelector('.as-dialog [role="alert"]').textContent, 'The AI is away.');
+  for (const label of ['Try again', 'Open task']) await act(async () => { buttons.find((b) => b.textContent === label).click(); });
+  assert.deepEqual(calls, ['retry', 'open']);
+  view.unmount();
+});
+
+test('the pop-up says where the task stands and what was read', async () => {
+  const { view, dialog } = await open({ ...EMAIL, stands: 'The vendor has the draft.', readLogs: 3, readComments: 1 });
+  assert.match(dialog.textContent, /The vendor has the draft\./);
+  assert.match(dialog.textContent, /after reading 3 log entries and 1 comment/);
+  view.unmount();
+});
+
+test('a click on a due task opens its work to decide on, not the editor', () => {
   const bell = read('src', 'components', 'AssistantBell.jsx');
-  assert.ok(bell.indexOf('due.groups.map(') < bell.indexOf('Prepared for you</h3>'), 'tasks first, prepared work under them');
+  assert.ok(bell.indexOf('due.groups.map(') < bell.indexOf('Prepared for you</h3>'), 'tasks first, other prepared work under them');
   assert.match(bell, /displayStatus\(t, blocked,/, 'the one rule for what a status says');
-  assert.match(bell, /<TaskEditor task=\{editing\}/);
+  assert.match(bell, /className="as-row" onClick=\{\(\) => clickTask\(t\)\}/);
+  assert.match(bell, /if \(!byTask\[t\.id\] && a\.aiReady\) prepare\(t\)/, 'none yet: it is prepared on the spot');
+  assert.match(bell, /<TaskEditor task=\{editing\}/, 'the editor is still one link away');
   assert.equal(bell.match(/chosen\((?:c|changes|\{ \.\.\.c, remindAt: at \})\)/g).length, 3, 'a time the person set is marked as theirs, every way it can be set');
   const hook = read('src', 'hooks', 'useAssistant.js');
   assert.match(hook, /subscribeToDueTasks\(wsKey\.split\(','\), dueDates\(today\)/, 'every workspace, not only the active one');
+  assert.match(hook, /getTaskHistory\(task,/, 'the whole history is read first');
 });
 
 test('nothing leaves by itself: the app opens Gmail and Claude, it never sends', () => {
   const all = ['components/AssistantBell.jsx', 'hooks/useAssistant.js', 'services/assistant.js', 'services/assistantAi.js']
     .map((f) => read('src', ...f.split('/'))).join('\n');
   assert.doesNotMatch(all, /\bfetch\(|gmail\.googleapis|smtp/i);
-  // The question that chooses gets names; the addresses are matched here.
-  assert.match(read('src', 'hooks', 'useAssistant.js'), /people: cur\.people\.map\(\(p\) => p\.name\)/);
+  // The question gets names; the addresses are matched here.
+  assert.match(read('src', 'services', 'assistantAi.js'), /people: directory\.map\(\(p\) => p\.name\)/);
 });
 
 test('it never opens over another dialog, over somebody typing, or in quiet hours', () => {
@@ -119,7 +143,7 @@ test('it never opens over another dialog, over somebody typing, or in quiet hour
   assert.match(bell, /querySelector\('\.modal-backdrop, \.celebrate-backdrop'\)/);
   assert.match(bell, /INPUT\|TEXTAREA\|SELECT/);
   assert.match(bell, /isQuietNow\(quiet/);
-  assert.match(bell, /for \(const it of \[\{ id \}, \.\.\.waiting\]\) dismissed/, '× puts off everything waiting, not just this one');
+  assert.match(bell, /for \(const key of \[id, \.\.\.waiting\.map\(\(i\) => i\.id\)/, '× puts off everything waiting, not just this one');
   // …and the question it asks opens above it, not behind it.
   assert.match(read('src', 'App.css'), /\.modal-backdrop:has\(> \.as-dialog\) \{ z-index: 95; \}/);
 });

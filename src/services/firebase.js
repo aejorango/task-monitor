@@ -2948,6 +2948,11 @@ export async function getAssistantItems(userId, dates) {
   const snap = await getDocs(query(collection(db, ASSISTANT_ITEMS), where('userId', '==', userId), where('date', 'in', dates)));
   return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
 }
+/** Everything ever proposed for one task, so it is not proposed again. Two equalities: no index. */
+export async function getAssistantItemsForTask(userId, taskId) {
+  const snap = await getDocs(query(collection(db, ASSISTANT_ITEMS), where('userId', '==', userId), where('taskId', '==', taskId)));
+  return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+}
 export async function addAssistantItem(userId, item) {
   const ref = await addDoc(collection(db, ASSISTANT_ITEMS), { ...item, userId, createdAt: serverTimestamp() });
   return ref.id;
@@ -3003,9 +3008,28 @@ export function subscribeToDueTasks(workspaceIds, dates, callback, onError) {
   return () => unsubs.forEach((u) => u());
 }
 
-export async function getAssistantContext(workspaceIds) {
-  const [tasks, projects, goals] = await Promise.all(['tasks', 'projects', 'goals'].map((n) => liveRows(n, workspaceIds)));
-  return { tasks, projects, goals };
+export async function getAllTasksOnce(workspaceIds) {
+  return await liveRows('tasks', workspaceIds);
+}
+/**
+ * Everything written on one task: its whole log and every comment, the tasks it
+ * is connected to, and the goals. Asked by workspace AND task, as the log's
+ * listener is, or the rules refuse it. A failure throws: work prepared from
+ * half a history would not say so.
+ */
+export async function getTaskHistory(task, workspaceIds) {
+  const on = async (ref) => (await getDocs(query(ref, where('workspaceId', '==', task.workspaceId), where('taskId', '==', task.id))))
+    .docs.map((d) => ({ id: d.id, ...d.data() }));
+  const near = [...new Set([...(task.dependsOn || []), ...(task.links || []).map((l) => l?.targetId)].filter(Boolean))].slice(0, 12);
+  const [logs, comments, goals, related] = await Promise.all([
+    on(activitiesRef), on(taskCommentsRef), liveRows('goals', workspaceIds),
+    // A connected task in a workspace this person is not in is refused, and left out.
+    Promise.all(near.map((id) => getTaskOnce(id).catch(() => null))),
+  ]);
+  return {
+    logs, goals, related: related.filter(Boolean),
+    comments: comments.filter((c) => !c.deleted).sort((a, b) => (a.createdAt?.toMillis?.() ?? 0) - (b.createdAt?.toMillis?.() ?? 0)),
+  };
 }
 /** A workspace's tasks, projects and last 30 days of activity, for a report. */
 export async function getReportData(workspaceId, sinceDate) {

@@ -11006,6 +11006,8 @@ a:hover { text-decoration: underline; }
 .as-row-title { font-size: 14px; color: var(--c-text); }
 .as-row-meta { font-size: 12px; color: var(--c-text-2); }
 .as-task-meta { display: flex; flex-wrap: wrap; gap: 2px 14px; }
+.as-row-work { font-size: 13px; color: var(--c-text-2); }
+.as-row-work.is-ready { color: var(--c-accent-ink); }
 .as-started { display: flex; flex-direction: column; gap: 2px; padding: 8px 0; }
 .as-started-tools { display: flex; align-items: center; gap: 6px; margin-top: 6px; }
 .as-hours { width: 84px; min-height: 28px; height: 28px; border-color: var(--c-input-border); }
@@ -11049,6 +11051,10 @@ a:hover { text-decoration: underline; }
 .as-error { margin: 8px 0 0; font-size: 13px; color: var(--c-danger-ink); }
 .as-dialog .modal-actions { align-items: center; border-top: none; padding-top: 0; }
 .as-spring { flex: 1; }
+.as-progress { height: 4px; margin-top: 16px; border-radius: 2px; background: var(--c-surface-3); overflow: hidden; }
+.as-progress span { display: block; width: 30%; height: 100%; border-radius: 2px; background: var(--c-accent); animation: as-progress 1.6s ease-in-out infinite alternate; }
+@keyframes as-progress { from { transform: translateX(0); } to { transform: translateX(234%); } }
+@media (prefers-reduced-motion: reduce) { .as-progress span { animation: none; } }
 .as-later .select { width: 104px; }
 
 /* ── Settings → AI: Claude on this Mac (ClaudeConnectSection) ─────────────── */

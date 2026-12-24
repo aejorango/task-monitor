@@ -1064,18 +1064,19 @@ working in the background, streamed into the app).
 
 ## The assistant — prepared work, waiting for a yes (Stage 1)
 
-Once a day it reads the person's open tasks and goals, prepares up to five
-things that would move them, and reminds them at a time. The person decides:
-**Approve · Modify · Later · Decline**. Desktop only and operator only for now
-("just me first"); a phone has no bell yet.
+A chief of staff for the tasks in the bell. **Click a task and it reads
+everything on it, then opens the next step, written out, to decide on:
+Approve · Modify · Later · Decline.** **Plan** does that for every task in the
+bell and goes through them one by one, and runs by itself once a day. Desktop
+only and operator only for now ("just me first"); a phone has no bell yet.
 
 ```
 services/assistant.js      ← every rule (pure): what may be proposed, when, the links
-services/assistantAi.js    ← its three questions, through services/ai.js
-hooks/useAssistant.js      ← the list, and the once-a-day plan
+services/assistantAi.js    ← its two questions (prepare, change), through services/ai.js
+hooks/useAssistant.js      ← the list, prepare(task), and the plan that calls it for each
 components/AssistantBell.jsx   ← bell + list + what each decision does; in the
                                  header's `tools`, so it is on every page
-components/AssistantDialog.jsx ← the pop-up: draws and asks, writes nothing
+components/AssistantDialog.jsx ← the pop-up (and AssistantPreparing, while it reads): writes nothing
 assistantItems/{id}            ← { userId, kind, status, remindAt, title, why, taskId, … }
 assistantDays/{uid}_{date}     ← "today is planned", claimed in a transaction
 ```
@@ -1086,20 +1087,33 @@ tomorrow** (`dueWork`; empty groups are left out). Nothing older, later or
 undated is listed. It first showed one group at a time, which read as
 yesterday's being missing. Any status but Done counts; the due date is
 `plan.endDate`; whose it is, is `isMyWork`. They are live from every workspace
-(`subscribeToDueTasks`: an equality and an `in`, no index) and a click opens the
-task editor in place. The badge counts today's and yesterday's tasks plus
+(`subscribeToDueTasks`: an equality and an `in`, no index). **A click opens the
+prepared work, never the task editor** (on request: the editor is a form, and
+this is meant to hand over something to approve); the editor is one link away in
+the pop-up. A row says what is ready for it, or that it is being prepared. The badge counts today's and yesterday's tasks plus
 prepared work for anything else — never tomorrow's.
-**The daily plan works on exactly those tasks**, in that order, and with none it
-prepares nothing: there is no falling back to older work. `normalizePicks` puts
-the AI's answer back into the order. **Prepared work is shown only while its task
+**One task, one question** (`prepareWork`). `getTaskHistory` reads the task's
+whole activity log, every comment, its linked tasks and the goals;
+`taskDossier` adds the description, the checklist, the project and what was
+proposed before, declined reasons included; and one answer comes back with
+where it stands, the next step and the finished draft. It was one question over
+a list of titles and then a draft from the description alone, which is why the
+drafts did not know the work. What is too long is cut from the oldest end and
+counted, and the pop-up prints how many entries and comments were read. An
+uploaded file is given by name only: its address opens it for anyone.
+**The plan works on exactly those tasks**, in that order, two side by side, and
+with none it prepares nothing. A task with something waiting or started, or
+decided on today, is left alone (`tasksToPrepare`); a click prepares it all the
+same. `nextToReview` never lets the second come up while the first is still
+being prepared. One task that fails does not cost the others.
+**Prepared work is shown only while its task
 is in the three groups** (`itemStands`), or when the person set its reminder
-themself (`postponed`); the next plan closes the rest as `expired`, which is not
-"already handled", so it may be prepared again.
+themself (`postponed`); the next plan closes the rest as `expired`.
 
 | Kind | Approve does |
 | --- | --- |
 | `email` | opens Gmail's compose window filled in; the person presses Send |
-| `document` | opens Claude in Terminal (`claude-cli://open?q=`) with the prompt typed in; the person presses Enter |
+| `document` (a prompt) | opens Claude in Terminal (`claude-cli://open?q=`) with the prompt typed in; the person presses Enter |
 | `report` | builds `buildStatusReport` from live data and saves a .docx |
 | `schedule` | writes the task's plan dates, with Undo; done at once |
 
@@ -1111,8 +1125,8 @@ in one commit with the item) or **Close**. Things that are load-bearing:
 - **An address is never invented.** The AI is given names, never addresses;
   `resolveEmail` answers only with a member's own address or one written in the
   task. Two members of one name is a blank, not a guess.
-- **`MAX_ITEMS` caps what is WAITING**, not what is proposed per day, so a week
-  of ignored plans is five items.
+- **`MAX_ITEMS` caps one plan** at ten tasks; a day fuller than that is prepared
+  by clicking.
 - **The day is claimed before the AI is asked** and marked `released` if it fails
   (never deleted); a
   claim older than ten minutes was a closed tab and may be taken over.

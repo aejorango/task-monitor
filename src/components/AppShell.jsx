@@ -241,7 +241,7 @@ export default function AppShell({ userId, ready, projects, route, navigate, chi
               A saved view still has a home — Reports → Library lists every
               one with Open and Remove — and Save view says so when it saves. */}
           <SaveViewButton route={route} userId={userId} />
-          <AssistantBell userId={userId} navigate={navigate} />
+          <AssistantBell userId={userId} />
         </>}
         // The filters sit at the right-hand end of the tab strip, left of the
         // Find item box and drawn like it. They were a strip of their own

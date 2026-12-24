@@ -1,10 +1,12 @@
-// src/hooks/useAssistant.js — the assistant's list, and the once-a-day plan
-// that fills it.
+// src/hooks/useAssistant.js — the assistant's list, and how its work gets made.
 //
-// The plan runs in the app, the first time it is open at or after the chosen
-// time. `claimAssistantDay` is what makes it once: two tabs, or a laptop and a
-// desktop, both ask for the day and one of them gets it. Tasks, projects and
-// goals are read ONCE for it rather than held open all day.
+// `prepare(task)` is the one way: read everything written on the task, ask for
+// its next step written out, and keep the answer in the bell. A click on a task
+// calls it for that task; the plan calls it for every task in the bell.
+//
+// The plan runs by itself the first time the app is open at or after the chosen
+// time. `claimAssistantDay` is what makes that once: two tabs, or a laptop and
+// a desktop, both ask for the day and one of them gets it.
 //
 // Mounted once, by components/AssistantBell.jsx.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -12,15 +14,18 @@ import { useAllWorkspaceProjects, useAuth } from './useTasks';
 import { useWorkspaces } from './useWorkspace';
 import { useAiStatus } from './useAiStatus';
 import {
-  addAssistantItem, claimAssistantDay, finishAssistantDay, getAssistantContext, getAssistantItems,
-  releaseAssistantDay, subscribeToAssistantItems, subscribeToDueTasks, todayLocal, updateAssistantItem,
+  addAssistantItem, claimAssistantDay, finishAssistantDay, getAllTasksOnce, getAssistantItems, getAssistantItemsForTask,
+  getTaskHistory, getTaskOnce, releaseAssistantDay, subscribeToAssistantItems, subscribeToDueTasks, todayLocal, updateAssistantItem,
 } from '../services/firebase';
-import { addDaysISO } from '../services/recurrence';
 import { subscribeWithRetry } from '../services/claudeConnector';
-import { MAX_ITEMS, dueDates, dueWork, isPlanTime, isoDay, itemStands, staleItems } from '../services/assistant';
-import { pickWork, writeDraft } from '../services/assistantAi';
+import {
+  MAX_ITEMS, dueDates, dueWork, isPlanTime, isoDay, itemStands, remindAtFor, staleItems, taskDossier, tasksToPrepare,
+} from '../services/assistant';
+import { prepareWork, rewriteDraft } from '../services/assistantAi';
 
 const TICK_MS = 30_000;
+/** Tasks prepared side by side, so a full list takes half as long. */
+const AT_ONCE = 2;
 
 export function useAssistant({ planTime }) {
   const { userId } = useAuth();
@@ -72,24 +77,74 @@ export function useAssistant({ planTime }) {
   }, [items, dueRows, due]);
 
   // Everybody I share a workspace with. Names go to the AI; addresses stay here.
-  const { people, me } = useMemo(() => {
+  const { people, me, nameOf } = useMemo(() => {
     const byUid = {};
     for (const w of workspaces) for (const [uid, p] of Object.entries(w.memberProfiles || {})) byUid[uid] ||= p;
     return {
       me: byUid[userId]?.displayName || '',
+      nameOf: (uid) => byUid[uid]?.displayName || '',
       people: Object.entries(byUid).filter(([uid, p]) => uid !== userId && p?.displayName)
         .map(([, p]) => ({ name: p.displayName, email: p.email || '' })),
     };
   }, [workspaces, userId]);
 
-  const running = useRef(false);
   const live = useRef({});
-  useEffect(() => { live.current = { items, workspaces, people, me }; });
+  useEffect(() => { live.current = { items, workspaces, people, me, nameOf, projects }; });
 
-  /** → how many items were added, or null when another tab has the day. Throws when it fails. */
+  // Tasks being prepared: 'queued' by the plan, or the promise of the one at work.
+  const jobs = useRef(new Map());
+  const [preparing, setPreparing] = useState(() => new Set());
+  const [failed, setFailed] = useState({});      // taskId → why
+  const sync = () => setPreparing(new Set(jobs.current.keys()));
+
+  /** A task with everything ever written on it. */
+  const readTask = useCallback(async (task) => {
+    const cur = live.current;
+    const [history, past] = await Promise.all([
+      getTaskHistory(task, cur.workspaces.map((w) => w.id)), getAssistantItemsForTask(userId, task.id),
+    ]);
+    const project = cur.projects.find((p) => p.id === task.projectId) || null;
+    const decided = past.filter((i) => i.status !== 'expired').sort((x, y) => String(x.date).localeCompare(String(y.date))).slice(-12);
+    return { history, project, dossier: taskDossier({ task, project, history, past: decided, nameOf: cur.nameOf }) };
+  }, [userId]);
+
+  /** Read one task and put its next step in the bell. Asked twice, it is done once. */
+  const prepare = useCallback((task, { slot = 0 } = {}) => {
+    const going = jobs.current.get(task.id);
+    if (going && going !== 'queued') return going;
+    const job = (async () => {
+      try {
+        const known = await readTask(task);
+        const { people: directory, me: name } = live.current;
+        const item = await prepareWork({ task, ...known, directory, me: name });
+        return await addAssistantItem(userId, { ...item, remindAt: remindAtFor(new Date(), slot) });
+      } catch (err) {
+        setFailed((f) => ({ ...f, [task.id]: err }));
+        throw err;
+      } finally {
+        jobs.current.delete(task.id);
+        sync();
+      }
+    })();
+    jobs.current.set(task.id, job);
+    setFailed((f) => ({ ...f, [task.id]: null }));
+    sync();
+    return job;
+  }, [userId, readTask]);
+
+  /** Change a draft as asked, knowing the task it is about. */
+  const rewrite = useCallback(async (item, how) => {
+    const task = await getTaskOnce(item.taskId).catch(() => null);
+    const known = task ? await readTask(task).catch(() => null) : null;
+    return await rewriteDraft(item, how, known?.dossier);
+  }, [readTask]);
+
+  const running = useRef(false);
+  /** Prepare every task in the bell → { added, missed }, or null when another tab has the day. Throws when nothing worked. */
   const plan = useCallback(async ({ asked = false } = {}) => {
     if (running.current || !userId) return null;
     running.current = true;
+    if (asked) setPlanning(true);
     const date = todayLocal();
     let claimed = false;
     try {
@@ -98,48 +153,45 @@ export function useAssistant({ planTime }) {
       setPlanning(true);
       setPlanError(null);
       const cur = live.current;
-      const at = new Date();
-      const week = Array.from({ length: 7 }, (_, i) => addDaysISO(date, -i));
-      const [ctx, recent] = await Promise.all([
-        getAssistantContext(cur.workspaces.map((w) => w.id)), getAssistantItems(userId, week),
-      ]);
-      const stale = staleItems(cur.items || [], ctx.tasks, userId, date);
+      const [all, todays] = await Promise.all([getAllTasksOnce(cur.workspaces.map((w) => w.id)), getAssistantItems(userId, [date])]);
+      const stale = staleItems(cur.items || [], all, userId, date);
       await Promise.all(stale.map((i) => updateAssistantItem(i.id, { status: 'expired' })));
-      const room = MAX_ITEMS - (cur.items || []).filter((i) => i.status === 'pending').length + stale.length;
+      const kept = [...(cur.items || []), ...todays].filter((i) => !stale.some((x) => x.id === i.id));
+      // Exactly the tasks the bell lists, in its order, and nothing else.
+      const queue = tasksToPrepare(dueWork(all, userId, date).tasks, kept, date).slice(0, MAX_ITEMS);
+      for (const t of queue) if (!jobs.current.has(t.id)) jobs.current.set(t.id, 'queued');
+      sync();
       let added = 0;
-      if (room > 0) {
-        // Exactly the tasks the bell lists, in its order, and nothing else.
-        const { tasks } = dueWork(ctx.tasks, userId, date);
-        const projectsById = Object.fromEntries(ctx.projects.map((p) => [p.id, p]));
-        const picks = tasks.length ? await pickWork({
-          tasks, projectsById, goals: ctx.goals, now: at,
-          // Closed unread is not "handled": it may be prepared again.
-          recent: recent.filter((r) => r.status !== 'expired' && !stale.some((i) => i.id === r.id)),
-          room, me: cur.me,
-          people: cur.people.map((p) => p.name), directory: cur.people,
-        }) : [];
-        for (const item of picks) {
-          const task = tasks.find((t) => t.id === item.taskId) || null;
-          let draft = {};
-          // One draft that could not be written must not lose the other four:
-          // the item is kept blank, and the pop-up asks for the words.
-          try { draft = await writeDraft(item, { task, project: projectsById[item.projectId], me: cur.me }); }
-          catch (err) { console.warn('[assistant] draft failed:', err); }
-          await addAssistantItem(userId, { subject: '', body: '', ...item, ...draft });
-          added += 1;
+      let missed = 0;
+      let lastError = null;
+      let next = 0;
+      const worker = async () => {
+        while (next < queue.length) {
+          // Two failures and no success is the AI being away, not two hard tasks.
+          if (missed >= AT_ONCE && !added) return;
+          const slot = next;
+          next += 1;
+          const task = queue[slot];
+          // Clicked in the meantime: that click prepared it.
+          if (!jobs.current.has(task.id)) continue;
+          try { await prepare(task, { slot }); added += 1; } catch (err) { console.warn('[assistant] could not prepare:', err); missed += 1; lastError = err; }
         }
-      }
+      };
+      await Promise.all(Array.from({ length: AT_ONCE }, worker));
+      if (lastError && !added) throw lastError;
       await finishAssistantDay(userId, date, added);
-      return added;
+      return { added, missed };
     } catch (err) {
       setPlanError(err);
       if (claimed) await releaseAssistantDay(userId, date).catch(() => {});
       throw err;
     } finally {
+      for (const [id, job] of jobs.current) if (job === 'queued') jobs.current.delete(id);
+      sync();
       running.current = false;
       setPlanning(false);
     }
-  }, [userId]);
+  }, [userId, prepare]);
 
   // The morning run. One try per day per tab: a failure says so in the panel
   // and waits for "Plan", rather than asking the AI again every half minute.
@@ -153,5 +205,5 @@ export function useAssistant({ planTime }) {
     Promise.resolve().then(() => plan()).catch((err) => console.warn('[assistant] plan failed:', err));
   }, [aiReady, answered, workspaces.length, planTime, now, plan]);
 
-  return { userId, items: shownItems, due, dueAnswered: dueRows !== null, projects, projectNames, answered, listError: listError || dueError, planning, planError, plan, aiReady, now, people };
+  return { userId, items: shownItems, due, dueAnswered: dueRows !== null, projects, projectNames, answered, listError: listError || dueError, planning, planError, plan, prepare, preparing, failed, rewrite, aiReady, now };
 }

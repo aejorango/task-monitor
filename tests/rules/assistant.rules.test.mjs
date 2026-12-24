@@ -24,6 +24,7 @@ test('the two lists the app reads are allowed, for their owner', async () => {
   const items = collection(await as(ACE), 'assistantItems');
   await assertSucceeds(getDocs(query(items, where('userId', '==', ACE), where('status', 'in', ['pending', 'approved']))));
   await assertSucceeds(getDocs(query(items, where('userId', '==', ACE), where('date', 'in', ['2026-12-23', '2026-12-24']))));
+  await assertSucceeds(getDocs(query(items, where('userId', '==', ACE), where('taskId', '==', 't1'))));
   await assertFails(getDocs(query(collection(await as(OTHER), 'assistantItems'), where('userId', '==', ACE))));
 });
 

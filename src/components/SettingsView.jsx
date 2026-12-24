@@ -399,8 +399,8 @@ export default function SettingsView({ section = 'preferences' }) {
           <h2 className="review-h2-accent">Assistant</h2>
           <p className="muted small" style={{ marginTop: 0 }}>
             The bell lists your unfinished tasks: due today, then left from yesterday, then due tomorrow.
-            Once a day it also prepares up to five things for them: emails, prompts, reports and dates.
-            They wait in the bell until you approve, change or decline them.
+            Click one and it reads everything on the task, then prepares the next step: an email, a prompt
+            for Claude, a report or new dates. You approve, change or decline it. Once a day it prepares all of them.
           </p>
           <AssistantSettings settings={settings} update={update} />
         </section>
