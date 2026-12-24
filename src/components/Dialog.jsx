@@ -18,6 +18,7 @@
 import {
   createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState,
 } from 'react';
+import { enterModalStack, isTopModal } from '../hooks/useModalDialog';
 
 /* ── the shell ─────────────────────────────────────────────────────────── */
 
@@ -41,7 +42,11 @@ export function Modal({ title, onClose, children, footer, wide = false, classNam
     const first = ref.current?.querySelector(FOCUSABLE);
     (first || ref.current)?.focus?.();
 
+    // A question asked from inside a modal closes itself, not the modal.
+    const leaveStack = enterModalStack(ref);
+
     const onKey = (e) => {
+      if (ref.current && !isTopModal(ref)) return;
       if (e.key === 'Escape') { e.stopPropagation(); onClose?.(); return; }
       if (e.key !== 'Tab') return;
 
@@ -59,6 +64,7 @@ export function Modal({ title, onClose, children, footer, wide = false, classNam
 
     document.addEventListener('keydown', onKey, true);
     return () => {
+      leaveStack();
       document.removeEventListener('keydown', onKey, true);
       // Put focus back where it was, so the page does not jump to the top.
       restoreTo.current?.focus?.();

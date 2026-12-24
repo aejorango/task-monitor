@@ -91,6 +91,17 @@ export function deniedDespiteRole(err, { believedAllowed = false } = {}) {
 }
 
 /** Is this a Firestore permission-denied, however it was spelled? */
+/**
+ * An error whose text WE wrote, for the screen. Anything else that is thrown is
+ * a library talking to a developer, and `plainText` answers it with the fallback.
+ */
+export function plainError(text, cause) {
+  const err = new Error(text, cause ? { cause } : undefined);
+  err.plain = text;
+  return err;
+}
+export const plainText = (err, fallback) => err?.plain || fallback;
+
 export function isPermissionDenied(err) {
   if (!err) return false;
   const code = typeof err === 'object' ? err.code : null;

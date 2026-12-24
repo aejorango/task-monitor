@@ -21,3 +21,23 @@ export function pickerProjects(projects = [], selectedId = 'all') {
     .map((p) => (p.archived ? { ...p, _archived: true } : p))
     .sort((a, b) => collator.compare(nameOf(a), nameOf(b)) || String(a.id).localeCompare(String(b.id)));
 }
+
+const fold = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+
+/**
+ * The goal editor's search: `groups` is [[workspaceName, projects], …] and so
+ * is the answer, without the groups nothing in matched. Every word typed has
+ * to be in the project's name or its workspace's, in any order and ignoring
+ * case and accents, so "api partner" finds "Partner API". Nothing typed lists
+ * everything.
+ */
+export function searchProjects(groups = [], text = '') {
+  const words = fold(text).split(/\s+/).filter(Boolean);
+  if (!words.length) return groups;
+  return groups
+    .map(([ws, list]) => [ws, list.filter((p) => {
+      const hay = `${fold(p.name)} ${fold(ws)}`;
+      return words.every((w) => hay.includes(w));
+    })])
+    .filter(([, list]) => list.length);
+}

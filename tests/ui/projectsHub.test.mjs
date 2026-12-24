@@ -203,3 +203,12 @@ test('an archived project can be made active again: the button says the other st
   // The harness store answers it too, or the dev page would throw on click.
   assert.match(read('dev', 'mobileStore.js'), /async unarchiveProject\(id\)/);
 });
+
+test('a project sits indented under its segment (on request)', () => {
+  const css = fs.readFileSync(path.join(root, 'src', 'App.css'), 'utf8');
+  const px = (re) => Number(css.match(re)[1]);
+  const row = px(/\.ptable-row \{\s*padding: 13px (\d+)px/) + px(/\.ptable-name-cell \{[^}]*padding: 0 12px 0 (\d+)px/);
+  // The segment's name starts after its padding, the arrow and the gap.
+  const segment = px(/\.ptable-group \{[^}]*padding: 11px (\d+)px/) + 11 + px(/\.ptable-group \{[^}]*gap: (\d+)px/);
+  assert.ok(row - segment >= 16, `the project starts ${row - segment}px past its segment`);
+});

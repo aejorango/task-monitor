@@ -6,6 +6,8 @@ import { useActiveWorkspaceId, useWorkspaces } from '../hooks/useWorkspace';
 import {
   addProject,
   updateProject,
+  addTask,
+  updateTask,
   archiveProject,
   unarchiveProject,
   duplicateProject,
@@ -33,6 +35,10 @@ import ActivityEditor from './ActivityEditor';
 import AssigneePicker from './AssigneePicker';
 import WbsModal from './WbsModal';
 import ActivityTimeline, { fmtDay } from './ActivityTimeline';
+import ProjectStructure from './ProjectStructure';
+import TaskEditor from './TaskEditor';
+import { phaseMove, phasesWith } from '../services/projectStructure';
+import { taskRights } from '../services/mobileModel';
 import {
   DEFAULT_AGEING_DAYS, WIP_STATUSES, normalizeLimit, normalizeLimits,
 } from '../services/wipLimits';
@@ -1131,11 +1137,14 @@ const ACT_FILTERS = [
 // Exported so Dashboard → Goals can open a project from a key result. Goals
 // span every workspace, so it passes `allTasks` (every workspace's tasks): the
 // editor's numbers then come from the project's own work whichever workspace
-// is active.
-export function ProjectEditor({ project, userId, workspace, fromTemplate, nameSeed, onClose, allTasks = null }) {
+// is active. `onCreated({ id, name })` tells the opener what a NEW project
+// became, so the goal editor can link it to the deliverable that asked for it.
+export function ProjectEditor({ project, userId, workspace, fromTemplate, nameSeed, onClose, onCreated, allTasks = null }) {
   // The project editor is a full-bleed panel with a breadcrumb hero rather
   // than a heading, so it is labelled directly.
-  const modal2 = useModalDialog({ onClose, title: 'Project editor' });
+  // While the Structure panel is dragging or adding a task, Escape is its own.
+  const [structureBusy, setStructureBusy] = useState(false);
+  const modal2 = useModalDialog({ onClose, title: 'Project editor', closeOnEscape: !structureBusy });
   const ask = useDialog();
   const toast = useToast();
   const { projects } = useProjects();
@@ -1192,6 +1201,7 @@ export function ProjectEditor({ project, userId, workspace, fromTemplate, nameSe
   // where it is filled in; an existing one on Overview, where it is read.
   const [peTab, setPeTab] = useState(project ? 'overview' : 'details');
   const [editingActivity, setEditingActivity] = useState(null);
+  const [openTask, setOpenTask] = useState(null);   // a task opened from Structure
 
   // Get all segments from workspace + project segments for backward compatibility
   const allSegments = useMemo(() => {
@@ -1345,12 +1355,49 @@ export function ProjectEditor({ project, userId, workspace, fromTemplate, nameSe
     setPhases(next.map((p, i) => ({ ...p, order: i })));
   };
 
+  // ── Tasks in the Structure panel ──────────────────────────────────────────
+  // These save at once, like a drag on the Board. A phase typed here is not on
+  // the project until Save, so the one a task is going into is saved first.
+  const ensurePhase = async (phaseId) => {
+    const saved = (projects.find((p) => p.id === project.id) || project).phases || [];
+    const next = phasesWith(phaseId, saved, phases);
+    if (next) await updateProject(project.id, { phases: next });
+  };
+
+  const addTaskToPhase = async (title, phaseId) => {
+    try {
+      await ensurePhase(phaseId);
+      await addTask(userId, { workspaceId: project.workspaceId || workspaceId, projectId: project.id, phaseId, title });
+      return true;
+    } catch (err) {
+      console.error('[structure] add failed:', err);
+      toast.error(friendlyError(err, 'That task could not be added. Please try again.'));
+      return false;
+    }
+  };
+
+  const moveTaskToPhase = async (task, groupId) => {
+    const patch = phaseMove(task, groupId, phases);
+    if (!patch) return;                              // dropped where it already was
+    const before = { phaseId: task.phaseId || null };
+    const to = phases.find((p) => p.id === patch.phaseId)?.name || 'No phase';
+    try {
+      await ensurePhase(patch.phaseId);
+      await updateTask(task.id, patch);
+      toast.success(`“${task.title}” moved to ${to}.`, { undo: () => updateTask(task.id, before) });
+    } catch (err) {
+      console.error('[structure] move failed:', err);
+      toast.error(friendlyError(err, 'That task could not be moved. Please try again.'));
+    }
+  };
+
   const save = async () => {
     if (!name.trim()) { toast.error('Project name is required.'); return; }
     setSaving(true);
     try {
       if (isNew) {
-        await addProject(userId, { workspaceId, name: name.trim(), description: description.trim(), color, icon, segment, phases, customFields, assignedTo, assignedToExternal, knowledge: knowledge || null, wipLimits: normalizeLimits(wipLimits), wipAgeingDays: normalizeLimit(wipAgeingDays) });
+        const made = await addProject(userId, { workspaceId, name: name.trim(), description: description.trim(), color, icon, segment, phases, customFields, assignedTo, assignedToExternal, knowledge: knowledge || null, wipLimits: normalizeLimits(wipLimits), wipAgeingDays: normalizeLimit(wipAgeingDays) });
+        onCreated?.({ id: made.id, name: name.trim() });
       } else {
         await updateProject(project.id, { name: name.trim(), description: description.trim(), color, icon, segment, phases, customFields, assignedTo, assignedToExternal, knowledge: knowledge || null, wipLimits: normalizeLimits(wipLimits), wipAgeingDays: normalizeLimit(wipAgeingDays) });
       }
@@ -1517,7 +1564,6 @@ export function ProjectEditor({ project, userId, workspace, fromTemplate, nameSe
           <div className="pe-main">
 
             {peTab === 'overview' && (<>
-            {/* Structure — workspace → project → editable phases */}
             {/* ── Pace ──
                 The mockup's own panel, and the one thing the editor could not
                 say before: how far the work has got AGAINST how much of the
@@ -1555,79 +1601,23 @@ export function ProjectEditor({ project, userId, workspace, fromTemplate, nameSe
               </section>
             )}
 
-            <section className="pe-card">
-              <h4 className="pe-sect">Structure</h4>
-
-              <div className="pe-tree-row">
-                <span className="pe-kind pe-kind-ws">WS</span>
-                <div className="pe-tree-body">
-                  <div className="pe-tree-name">{workspace?.name || 'Workspace'}</div>
-                </div>
-              </div>
-
-              <div className="pe-tree-row pe-tree-proj pe-tree-current">
-                <span className="pe-kind pe-kind-proj">PROJ</span>
-                <div className="pe-tree-body">
-                  <div className="pe-tree-name">{name.trim() || 'Untitled project'}</div>
-                  <div className="pe-tree-meta">
-                    this project · {health.total} task{health.total === 1 ? '' : 's'}
-                    {health.start && ` · ${fmtDay(health.start)} – ${fmtDay(health.end)}`}
-                  </div>
-                </div>
-                <div className="pe-bar"><span style={{ width: `${health.completePct}%` }} /></div>
-                <span className="pe-pct">{health.completePct}%</span>
-              </div>
-
-              {phases.map((p, i) => {
-                const st = phaseStats(p.id);
-                return (
-                  <div key={p.id} className="pe-tree-row pe-tree-phase">
-                    <span className="pe-kind pe-kind-phase">PHASE</span>
-                    <div className="pe-tree-body">
-                      <input
-                        className="pe-phase-input"
-                        value={p.name}
-                        onChange={(e) => updatePhase(p.id, e.target.value)}
-                        placeholder="Phase name"
-                        aria-label={`Phase ${i + 1} name`}
-                      />
-                      <div className="pe-tree-meta">
-                        {st.total} task{st.total === 1 ? '' : 's'} · {st.done} done
-                        {st.overdue > 0 && ` · ${st.overdue} overdue`}
-                      </div>
-                    </div>
-                    <div className="pe-bar">
-                      <span style={{
-                        width: `${st.total ? Math.max(st.pct, 2) : 0}%`,
-                        background: st.overdue ? 'var(--c-danger)' : st.pct === 100 ? 'var(--c-emerald)' : 'var(--c-accent)',
-                      }} />
-                    </div>
-                    <span className="pe-pct">{st.total ? `${st.pct}%` : '—'}</span>
-                    <div className="pe-phase-ctl">
-                      <button type="button" className="btn btn-sm btn-ghost" onClick={() => movePhase(i, -1)} disabled={i === 0} title="Move up" aria-label="Move up">↑</button>
-                      <button type="button" className="btn btn-sm btn-ghost" onClick={() => movePhase(i, 1)} disabled={i === phases.length - 1} title="Move down" aria-label="Move down">↓</button>
-                      {/* No "you must keep one" any more: a project with no
-                          phases is a legal project — that is what a new one
-                          starts as — so the last phase can go the same way
-                          the others do. Its tasks become Unphased, which the
-                          WBS and the board already draw. */}
-                      <button type="button" className="btn btn-sm btn-ghost" onClick={() => removePhase(p.id)} title="Remove phase" aria-label="Remove phase">✕</button>
-                    </div>
-                  </div>
-                );
-              })}
-
-              {phases.length === 0 && (
-                <div className="pe-tree-row pe-tree-phase pe-tree-nophase">
-                  <span className="pe-kind pe-kind-phase">PHASE</span>
-                  <div className="pe-tree-body">
-                    <div className="pe-tree-name muted">No phases yet</div>
-                  </div>
-                </div>
-              )}
-
-              <button type="button" className="btn btn-sm pe-add-phase" onClick={addPhase}>+ Add phase</button>
-            </section>
+            <ProjectStructure
+              isNew={isNew}
+              workspaceName={workspace?.name || 'Workspace'}
+              projectName={name.trim() || 'Untitled project'}
+              health={health}
+              phases={phases}
+              phaseStats={phaseStats}
+              onAddPhase={addPhase}
+              onRenamePhase={updatePhase}
+              onMovePhase={movePhase}
+              onRemovePhase={removePhase}
+              onAddTask={addTaskToPhase}
+              onMoveTask={moveTaskToPhase}
+              onOpenTask={setOpenTask}
+              canMove={(t) => taskRights(t, { uid: userId, workspace, project }).canEdit}
+              onBusyChange={setStructureBusy}
+            />
 
             {/* Details */}
             </>)}
@@ -1966,6 +1956,14 @@ export function ProjectEditor({ project, userId, workspace, fromTemplate, nameSe
 
     {editingActivity && (
       <ActivityEditor activity={editingActivity} onClose={() => setEditingActivity(null)} />
+    )}
+
+    {openTask && (
+      <TaskEditor
+        task={openTask}
+        projects={projects.some((p) => p.id === project.id) ? projects : [...projects, project]}
+        onClose={() => setOpenTask(null)}
+      />
     )}
     </>
   );

@@ -216,7 +216,8 @@ The sidebar is a **196px labelled rail of six hubs** — Dashboard · Projects �
 Board · Reports · Messages · Settings — and, inside each page, a **tab strip**
 naming the other pages of that hub. The Explorer mockups draw the rail at 64px
 with icons only; six unlabelled glyphs is a memory test, so the names stayed
-(T-0144). The **«** button collapses it back to the mockups' 64px, remembered
+(T-0144). The **sidebar icon** at its top (36px, `sidebar-collapse` / `sidebar-expand` in
+`Icon.jsx`; it was a 13px «) collapses it back to the mockups' 64px, remembered
 per device in `task-monitor.rail.narrow.v1`; the mobile drawer is always
 labelled whatever the desktop is set to. `HUBS` in `services/views.js` says which hub owns which page;
 every entry in `VIEW_REGISTRY` belongs to **exactly one**, and
@@ -238,7 +239,7 @@ crosses the breakpoint the other way, and are kept for that.
 nothing left in it, so the row went too: the app now starts at the breadcrumb
 strip, and `--topbar-h` is `0px` for the handful of `calc(100vh - …)` heights
 that budgeted for it. What the bar still had to carry became slots on the
-header — `tools` (the running timer and Save as view) sits
+header — `tools` (the running timer, Save as view and the assistant's bell) sits
 in the title block left of the page's own commands, and the phone's menu
 button moved to the head of the crumb strip. Nothing was merely deleted; a
 control taken off the chrome and not re-homed is not simpler, it is a feature
@@ -350,7 +351,16 @@ the activity panel's Logged / Sessions / Blocked boxes are gone**, and the
 editor's sections are **tabs** rather than one long scroll — Overview (Pace,
 Structure) · Details · Goal & template · People & sharing (Members, Share;
 hidden until the project is saved) · Board (limits, custom fields) · AI &
-knowledge. An existing project opens on Overview, a new one on Details. The
+knowledge. An existing project opens on Overview, a new one on Details.
+**Structure is a work breakdown** (on request, `ProjectStructure.jsx`): each
+phase lists its tasks, numbered like the WBS, and each task has a progress bar,
+its % (`rollup`, the task editor's own figure) and its logged hours. **+ Add
+task** adds with no phase, a phase's **+** adds inside it, and dragging a row
+onto a phase moves it, with Undo. Tasks save at once while phase edits wait for
+Save, so a task going into an unsaved phase saves that phase first
+(`phasesWith`). A phase's and the project's bars are still the share of tasks
+**done**, the number Pace uses. Escape belongs to a drag or the add box while
+one is open (`closeOnEscape`). The
 strip is the task editor's own `.te-tabs` (`.pe-tabs`, in the header). The task editor's tabs are their **names alone** — Activity first, and open on an existing task — no icons, no
 count pills — and its activity log has no count box either.
 `tests/ui/projectsHub.test.mjs` and `tests/ui/taskEditorPort.test.mjs` guard
@@ -441,13 +451,14 @@ The panels the mockups specify, and the modules behind them:
 | Portfolio table, grouped by segment | Projects → Portfolio | `rateProjects` |
 | Project spans against today (`.ptl-*`) | Projects → Timeline | `services/projectTimeline.js` |
 | Pace: work done against schedule gone | Project editor | `projectHealth` |
+| Structure as a work breakdown: phases, their tasks, drag between them | Project editor → Overview | `services/projectStructure.js` |
 | Kanban: project list + status columns (`.kb-*`), cards | Board | `pickerProjects`, `dueChip`, `wipLimits` |
 | Fluid Gantt: ruler, project bands, one filled bar | Board → Gantt | `services/ganttGeometry.js` |
 | Hours by day, stacked (`.stack`) · status mix | Reports | activities, tasks |
 | By project: planned vs logged (`.rtable`) | Reports | `services/effort.js` |
 | Settings group card (`.sgroup` / `.srow`) | Settings | `useSettings` |
 | Access tiles · role assignments · role definitions | Settings → Members | `services/accessControl.js` |
-| Goal cards: ring, Target / Now / Logged, key results with % and hours | Dashboard → Goals | `services/goalProgress.js`; **Logged** is the hours on the goal's linked projects, each once, from the tasks' `totalHoursLogged`, and each key result prints its own projects' hours right of its % — a dash, not 0h, when nothing is linked. **Clicking a key result opens it** (a chevron that turns down; several can be open): its projects are listed under it, indented past the caret, each with its own % (the tone of that %) and its hours in the key result's own columns. **A project's name opens its project editor** over the Goals page (on request): `ProjectEditor` is exported from `ProjectsView.jsx` for it, opened in the project's own workspace and handed every workspace's tasks (`allTasks`), so its Overview is right whichever workspace is active; its activity panel still reads the active scope's log. One with no project has no caret and does not open. The goal editor has **no Banner color or Card background** (the card drew neither); a stored value is kept, and deliverables are spaced 24px apart (`.goal-edit-item`) |
+| Goal cards: ring, Target / Now / Logged, key results with % and hours | Dashboard → Goals | `services/goalProgress.js`; **Logged** is the hours on the goal's linked projects, each once, from the tasks' `totalHoursLogged`, and each key result prints its own projects' hours right of its % — a dash, not 0h, when nothing is linked. **Clicking a key result opens it** (a chevron that turns down; several can be open): its projects are listed under it, indented past the caret, each with its own % (the tone of that %) and its hours in the key result's own columns. **A project's name opens its project editor** over the Goals page (on request): `ProjectEditor` is exported from `ProjectsView.jsx` for it, opened in the project's own workspace and handed every workspace's tasks (`allTasks`), so its Overview is right whichever workspace is active; its activity panel still reads the active scope's log. One with no project has no caret and does not open. A card's edit control is **a pencil alone**, no word and no border, at the end of its title row (`.gl-edit`, on request); its name is in `aria-label` and `title`. The goal editor has **no Banner color or Card background** (the card drew neither); a stored value is kept, and deliverables are spaced 24px apart (`.goal-edit-item`). Under each deliverable are **+ Add existing project** and **+ Add new project** (on request). The first opens a **search** (`ProjectSearch.jsx`): type part of a project's or workspace's name (`searchProjects`: every word, any order, case and accents ignored), ↑ ↓ Enter or a click adds it, one already added is marked, and Escape closes the search before it closes the goal. The second opens the real `ProjectEditor` over the goal editor, in the goal's workspace, and `onCreated` links what it made to that deliverable. The project is saved at once; the link is part of the goal, so it lands on Save, and the toast says so |
 | Metric tiles + alert rules | Dashboard → Monitoring | tasks + activities |
 | Data model as nesting · the loop · status language · shortcuts | Settings → Guide | the reader's own newest activity, `STATUS_TEXT` |
 | Lesson rail · the active lesson on a numbered spine · Try it here | Settings → Tutorial | `services/tutorials.js`, `services/tutorialProgress.js` |
@@ -809,7 +820,8 @@ Which hub each one belongs to, and in what order its tab strip lists them, is
    table and phase CRUD. It **opens grouped by segment** (T-0153): a segment is
    what somebody decided the project *is*, while health is a derived judgement
    that moves week to week — opening on the stable grouping means the page looks
-   the same tomorrow. `Group: Health` is one click away.
+   the same tomorrow. `Group: Health` is one click away. **Projects are indented
+   under their segment's name** (`.ptable-name-cell`, on request).
    **Archived projects fold away at the foot of the page** rather than sitting in
    the grid behind a small badge, where a finished project looked live at a
    glance — which is also why the separate Archive tab could go. **The
@@ -1044,6 +1056,55 @@ work. The phone app has no drafts panel yet.
 which opens Claude in the project's folder with a brief) and Phase 3 (Claude
 working in the background, streamed into the app).
 
+## The assistant — prepared work, waiting for a yes (Stage 1)
+
+Once a day it reads the person's open tasks and goals, prepares up to five
+things that would move them, and reminds them at a time. The person decides:
+**Approve · Modify · Later · Decline**. Desktop only and operator only for now
+("just me first"); a phone has no bell yet.
+
+```
+services/assistant.js      ← every rule (pure): what may be proposed, when, the links
+services/assistantAi.js    ← its three questions, through services/ai.js
+hooks/useAssistant.js      ← the list, and the once-a-day plan
+components/AssistantBell.jsx   ← bell + list + what each decision does; in the
+                                 header's `tools`, so it is on every page
+components/AssistantDialog.jsx ← the pop-up: draws and asks, writes nothing
+assistantItems/{id}            ← { userId, kind, status, remindAt, title, why, taskId, … }
+assistantDays/{uid}_{date}     ← "today is planned", claimed in a transaction
+```
+
+| Kind | Approve does |
+| --- | --- |
+| `email` | opens Gmail's compose window filled in; the person presses Send |
+| `document` | opens Claude in Terminal (`claude-cli://open?q=`) with the prompt typed in; the person presses Enter |
+| `report` | builds `buildStatusReport` from live data and saves a .docx |
+| `schedule` | writes the task's plan dates, with Undo; done at once |
+
+The other three then sit under **Started** until **Log** (an activity entry,
+in one commit with the item) or **Close**. Things that are load-bearing:
+
+- **Nothing leaves by itself.** There is no send and no run in the code, and a
+  test fails the build on one. Gmail and Claude are opened, never driven.
+- **An address is never invented.** The AI is given names, never addresses;
+  `resolveEmail` answers only with a member's own address or one written in the
+  task. Two members of one name is a blank, not a guess.
+- **`MAX_ITEMS` caps what is WAITING**, not what is proposed per day, so a week
+  of ignored plans is five items.
+- **The day is claimed before the AI is asked** and marked `released` if it fails
+  (never deleted); a
+  claim older than ten minutes was a closed tab and may be taken over.
+  `assistantDays` is readable by ID, because the first read is of a document
+  that does not exist and so has no owner for a rule to check.
+- **Focus opens on ×, never on Approve**, and the pop-up never opens over
+  another dialog, over somebody typing, or in quiet hours.
+- `window.open` and the link click happen **inside the click**, before any
+  `await`, or the browser blocks them. Text too long for a link is copied
+  instead (`GMAIL_URL_MAX`, `CLAUDE_PROMPT_MAX`).
+
+**Not yet:** Stage 2 (Claude doing approved work in the background) and
+Stage 3 (approving on a phone, repeating work).
+
 ## Exports — getting work out of the app
 
 One module builds them all: `src/services/exporters.js`. Content is described
@@ -1087,6 +1148,9 @@ hooks/useModalDialog.js ← turns an EXISTING modal into a real dialog: spread
                           Escape, focus restore, backdrop click. Pass
                           `open:` when the component owns the modal's
                           open/closed state — see the pitfall below.
+                          Modals stack: only the top one answers Escape and
+                          Tab (`enterModalStack` / `isTopModal`, shared with
+                          Dialog.jsx's Modal)
 components/Toast.jsx   ← useToast(): a message, optionally with Undo
 components/Dialog.jsx  ← useDialog(): await ask.confirm(…) / ask.prompt(…)
                          plus the Modal shell (role=dialog, focus trap, Escape)
@@ -1157,6 +1221,8 @@ src/
 │   ├── WBSView.jsx          ← Board → WBS: project › phase › item outline
 │   ├── SwimlaneView.jsx     ← Board → Swimlane: the tasks as a flowchart, a lane per person
 │   ├── WeekPanel.jsx        ← Dashboard's My week: my tasks from every workspace, by day
+│   ├── AssistantBell.jsx    ← the bell on every page: prepared work, and what a decision does
+│   ├── AssistantDialog.jsx  ← its pop-up: Approve · Modify · Later · Decline
 │   ├── ClaudeDraftsPanel.jsx ← Dashboard's From Claude: sessions waiting for Accept
 │   ├── ClaudeConnectSection.jsx ← Settings → AI: connect a Mac's Claude with one paste
 │   ├── ShareLinksPanel.jsx  ← project editor: publish / refresh / turn off a link
@@ -1182,6 +1248,8 @@ src/
 │   ├── LibraryView.jsx       ← Reports → Library: standing + saved reports
 │   ├── ProjectsView.jsx      ← Projects → Portfolio: health, table, phase CRUD,
 │   │                            and the project editor modal (`.pe-*`)
+│   ├── ProjectSearch.jsx    ← find a project by typing; the goal editor's Add existing
+│   ├── ProjectStructure.jsx ← the editor's Structure panel: phases, tasks, drag
 │   ├── TimelineView.jsx      ← Projects → Timeline: one row per project
 │   ├── GoalsView.jsx         ← Dashboard → Goals: ring, Target/Now, key results
 │   ├── ProjectAskPanel.jsx   ← Ask about THIS project, grounded in its notebook
@@ -1232,6 +1300,7 @@ src/
 │   ├── taskStatus.js         ← what a status implies: progress and the actual dates
 │   ├── tagFilter.js          ← "only #client", and where an activity's tags come from
 │   ├── views.js              ← THE list of pages + HUBS: rail, tabs, ⌘K, not-found
+│   ├── projectStructure.js   ← a project's phases and tasks as a tree, and what a drop writes
 │   ├── projectTimeline.js    ← a project's span, the window, the ruler, the ◆
 │   ├── goalProgress.js       ← how far a goal has got, and what it may claim
 │   ├── accessControl.js      ← who has access, what it lets them do, last seen

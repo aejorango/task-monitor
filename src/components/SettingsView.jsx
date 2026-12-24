@@ -55,6 +55,7 @@ import {
 } from '../services/ai';
 import { useAiStatus } from '../hooks/useAiStatus';
 import { DEFAULT_DUE_ALERT_SETTINGS, saveAlertState, setMutedOn } from '../services/dueAlerts';
+import { DEFAULT_ASSISTANT } from '../services/assistant';
 import KnowledgeSection from './KnowledgeSection';
 import ClaudeConnectSection from './ClaudeConnectSection';
 import AutomationsSection from './AutomationsSection';
@@ -84,7 +85,7 @@ import { ROLES, accessTiles, lastLogged, roleCounts, roleOf, scopeOf } from '../
  */
 const SETTINGS_SECTIONS = {
   preferences:   ['appearance', 'account', 'defaults'],
-  notifications: ['notifications', 'daily-digest', 'due-alerts'],
+  notifications: ['notifications', 'assistant', 'daily-digest', 'due-alerts'],
   workspaces:    ['workspaces'],
   users:         ['companies', 'users'],
   'ai-data':     ['claude', 'knowledge', 'ai-brain', 'ai', 'ai-fallback', 'webhooks', 'data', 'about'],
@@ -390,6 +391,17 @@ export default function SettingsView({ section = 'preferences' }) {
               you are looking at another window.
             </p>
           )}
+        </section>
+        )}
+
+{show('assistant') && isSuperadmin && (
+        <section id="settings-assistant" className="review-section htu-section">
+          <h2 className="review-h2-accent">Assistant</h2>
+          <p className="muted small" style={{ marginTop: 0 }}>
+            Once a day it reads your open tasks and goals and prepares up to five things for you:
+            emails, prompts, reports and dates. They wait in the bell until you approve, change or decline them.
+          </p>
+          <AssistantSettings settings={settings} update={update} />
         </section>
         )}
 
@@ -919,6 +931,35 @@ function DailyDigestSettings() {
           A test send goes only to you, and does not use up the day's one.
         </span>
       </div>
+    </>
+  );
+}
+
+// Settings → Notifications → Assistant. Per device, like the alerts below: the
+// AI it uses is this computer's.
+function AssistantSettings({ settings, update }) {
+  const prefs = { ...DEFAULT_ASSISTANT, ...(settings.assistant || {}) };
+  const set = (patch) => update({ assistant: { ...prefs, ...patch } });
+  return (
+    <>
+      <div className="field-row">
+        <div className="field">
+          <label className="label" htmlFor="assistant-on">Daily plan</label>
+          <select id="assistant-on" className="select" value={prefs.enabled ? 'on' : 'off'} onChange={(e) => set({ enabled: e.target.value === 'on' })}>
+            <option value="on">Enabled</option>
+            <option value="off">Off</option>
+          </select>
+        </div>
+        <div className="field">
+          <label className="label" htmlFor="assistant-time">Plan at</label>
+          <input id="assistant-time" className="input" type="time" value={prefs.planTime} disabled={!prefs.enabled}
+            onChange={(e) => { if (e.target.value) set({ planTime: e.target.value }); }} />
+        </div>
+      </div>
+      <p className="muted small" style={{ marginTop: 2 }}>
+        It plans the first time Task Monitor is open at or after this time, and reminds you only while
+        it is open. The quiet hours below apply here too.
+      </p>
     </>
   );
 }

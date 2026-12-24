@@ -195,3 +195,32 @@ test('a goal card says how many hours its projects have logged', () => {
   assert.match(view, /g\.hours == null \? '—' : fmtHours\(g\.hours\)/, 'a dash, not 0h, when nothing is linked');
   assert.match(view, /t\.totalHoursLogged/, 'read from the counter, never by reading activities');
 });
+
+test('a goal card’s edit control is the pencil alone, with no border (on request)', () => {
+  const button = view.match(/<button\s+type="button"\s+className="gl-edit"[\s\S]*?<\/button>/)[0];
+  assert.match(button, /<GoalIcon name="pencil" size=\{15\} \/>/);
+  assert.doesNotMatch(button, /✎|>\s*Edit\s*</, 'no word on its face');
+  // An icon means nothing to a screen reader, so the name stays in the label.
+  assert.match(button, /aria-label=\{`Edit \$\{goal\.title/);
+  assert.match(button, /title=\{`Edit \$\{goal\.title/);
+  const rule = css.match(/^\.gl-edit \{[^}]*\}/m)[0];
+  assert.match(rule, /border: 0; background: none/);
+  assert.match(css, /\.gl-edit:focus-visible \{[^}]*outline/, 'the keyboard still sees where it is');
+  assert.match(read('dev', 'shell.jsx'), /className="gl-edit"/, 'the twin has it too');
+});
+
+test('a deliverable takes an existing project or a new one (on request)', () => {
+  assert.match(view, /onClick=\{\(\) => setSearchFor\([\s\S]{0,160}\+ Add existing project\n/);
+  assert.match(view, /<ProjectSearch[\s\S]{0,160}groups=\{projectsByWorkspace\}/, 'it opens a search, not a bare list');
+  assert.match(view, /onClose: \(\) => \(searchFor \? closeSearch\(\) : onClose\(\)\)/, 'Escape closes the search before the goal');
+  assert.doesNotMatch(view, /\+ Add project…/, 'the old wording did not say which');
+  assert.match(view, /onClick=\{\(\) => setNewProjectFor\(d\.id\)\}[\s\S]{0,120}\+ Add new project/);
+  // The real project editor, in the goal's own workspace, over the goal editor.
+  assert.match(view, /<ProjectEditor\s+project=\{null\}[\s\S]*?goal\?\.workspaceId \|\| workspaceId/);
+  assert.match(view, /onCreated=\{\(project\) => linkNewProject\(newProjectFor, project\)\}/);
+  assert.match(view, /addProjectToDeliv\(delivId, project\.id\)/, 'it lands on the deliverable that asked');
+  assert.match(view, /Save the goal to keep the link/, 'the project is saved, the link is not yet');
+  const projects = read('src', 'components', 'ProjectsView.jsx');
+  assert.match(projects, /const made = await addProject\(/);
+  assert.match(projects, /onCreated\?\.\(\{ id: made\.id, name: name\.trim\(\) \}\)/);
+});

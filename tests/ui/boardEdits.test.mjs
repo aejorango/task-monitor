@@ -86,5 +86,5 @@ test('a new project has no phases until somebody adds one', () => {
   // …and with none as the starting point, the LAST phase has to be removable
   // too, or a project can never get back to where it began.
   assert.ok(!view.includes('disabled={phases.length === 1}'));
-  assert.match(view, /No phases yet/, 'and the empty state says what that means');
+  assert.match(read('src', 'components', 'ProjectStructure.jsx'), /No phases yet/, 'and the empty state says what that means');
 });

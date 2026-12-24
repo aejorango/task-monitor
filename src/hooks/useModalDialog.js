@@ -35,6 +35,22 @@ const FOCUSABLE = [
   '[tabindex]:not([tabindex="-1"])',
 ].join(',');
 
+// Which modals are open, oldest first. Every one listens on document, and
+// stopPropagation() does not stop another listener on the SAME node, so with
+// two open the one underneath heard Escape first and closed: the goal editor,
+// with everything typed in it, behind the project editor. Only the top one
+// answers now. Entries are the panels' refs, and one that is not on screen is
+// skipped, so a call site that forgot `open` cannot take the keys away.
+const openModals = [];
+export function enterModalStack(ref) {
+  openModals.push(ref);
+  return () => {
+    const i = openModals.lastIndexOf(ref);
+    if (i !== -1) openModals.splice(i, 1);
+  };
+}
+export const isTopModal = (ref) => openModals.filter((r) => r.current).at(-1) === ref;
+
 /**
  * @param {{
  *   onClose: () => void,
@@ -81,7 +97,11 @@ export function useModalDialog({
       (first || ref.current)?.focus?.({ preventScroll: true });
     }
 
+    const leaveStack = enterModalStack(ref);
+
     const onKey = (e) => {
+      // Something is open on top of this one: its keys, not ours.
+      if (ref.current && !isTopModal(ref)) return;
       if (e.key === 'Escape' && latest.current.closeOnEscape) {
         // Belt and braces for a call site that forgot `open`: if the panel is
         // not actually in the document there is nothing to close, and taking
@@ -115,6 +135,7 @@ export function useModalDialog({
 
     document.addEventListener('keydown', onKey, true);
     return () => {
+      leaveStack();
       document.removeEventListener('keydown', onKey, true);
       // Put focus back where it came from, so the page does not jump to the top.
       restoreTo.current?.focus?.({ preventScroll: true });

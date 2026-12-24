@@ -22,6 +22,7 @@ import { useActiveWorkspaceId, useWorkspaces } from '../hooks/useWorkspace';
 import { addGoal, updateGoal, softDeleteGoal, archiveGoal, uid } from '../services/firebase';
 import WbsModal from './WbsModal';
 import { ProjectEditor } from './ProjectsView';
+import ProjectSearch from './ProjectSearch';
 import { friendlyError } from '../services/access';
 import ExportButton from './ExportButton';
 import { buildGoalsDocument } from '../services/exporters';
@@ -238,11 +239,6 @@ function GoalCard({ goal, projectStats = {}, onEdit, onOpenWbs, onOpenProject, m
           <button type="button" className="gl-name" onClick={onEdit} title="Edit this goal">
             {goal.title || 'Untitled goal'}
           </button>
-          {/* The title has always been the edit control, which nobody could be
-              expected to guess. The button says so. */}
-          <button type="button" className="gl-edit" onClick={onEdit} aria-label={`Edit ${goal.title || 'this goal'}`}>
-            ✎ Edit
-          </button>
           <div className="gl-who">
             {owner
               ? <Avatar id={goal.userId} name={owner.displayName || owner.email} photo={owner.photoURL} size={24} />
@@ -250,6 +246,18 @@ function GoalCard({ goal, projectStats = {}, onEdit, onOpenWbs, onOpenProject, m
             <span className="gl-due">{g.due || 'no date'}</span>
           </div>
         </div>
+        {/* The title opens the editor too, which nobody could be expected to
+            guess, so the pencil says so: the icon alone, no word and no
+            border (on request). */}
+        <button
+          type="button"
+          className="gl-edit"
+          onClick={onEdit}
+          aria-label={`Edit ${goal.title || 'this goal'}`}
+          title={`Edit ${goal.title || 'this goal'}`}
+        >
+          <GoalIcon name="pencil" size={15} />
+        </button>
       </div>
 
       {/* Target is what the goal is AIMING at — the KPI somebody wrote down.
@@ -364,11 +372,22 @@ function GoalCard({ goal, projectStats = {}, onEdit, onOpenWbs, onOpenProject, m
 }
 
 function GoalEditor({ goal, projectsByWorkspace = [], projectStats = {}, titleSeed, onClose }) {
-  const modal = useModalDialog({ onClose });
+  // Which deliverable's project search is open. Escape, or a click outside the
+  // editor, closes the search first: the goal being typed is not lost to it.
+  const [searchFor, setSearchFor] = useState(null);
+  const closeSearch = () => {
+    document.getElementById(`goal-find-${searchFor}`)?.focus();
+    setSearchFor(null);
+  };
+  const modal = useModalDialog({ onClose: () => (searchFor ? closeSearch() : onClose()) });
   const toast = useToast();
   const ask = useDialog();
   const { userId } = useAuth();
   const workspaceId = useActiveWorkspaceId();
+  const { workspaces } = useWorkspaces();
+  // Which deliverable a new project is being made for: the project editor is
+  // open over this one, and what has been typed here stays as it is.
+  const [newProjectFor, setNewProjectFor] = useState(null);
   const [form, setForm] = useState(() =>
     goal
       ? {
@@ -422,6 +441,13 @@ function GoalEditor({ goal, projectsByWorkspace = [], projectStats = {}, titleSe
         d.id === id ? { ...d, projectIds: d.projectIds.filter((p) => p !== projectId) } : d),
     }));
 
+  // The project is saved by its own editor; the LINK is part of the goal, so
+  // it lands when the goal is saved, and the message says so.
+  const linkNewProject = (delivId, project) => {
+    addProjectToDeliv(delivId, project.id);
+    toast.success(`“${project.name}” created and added here. Save the goal to keep the link.`);
+  };
+
   const save = async () => {
     if (!form.title.trim()) return;
     setSaving(true);
@@ -455,6 +481,7 @@ function GoalEditor({ goal, projectsByWorkspace = [], projectStats = {}, titleSe
   };
 
   return (
+    <>
     <div className="modal-backdrop" {...modal.backdropProps}>
       <div className="modal" style={{ maxWidth: 760, width: '95vw' }} {...modal.dialogProps}>
         <h3 className="modal-title" id={modal.titleId}>{goal ? 'Edit goal' : 'New goal'}</h3>
@@ -543,21 +570,27 @@ function GoalEditor({ goal, projectsByWorkspace = [], projectStats = {}, titleSe
                     </div>
                   )}
 
-                  {/* Add-project picker (grouped by workspace) */}
-                  <select className="select select-sm" value=""
-                    title="Add a project (any workspace) — its completion shows as a progress pill"
-                    onChange={(e) => { addProjectToDeliv(d.id, e.target.value); e.target.value = ''; }}>
-                    <option value="">+ Add project…</option>
-                    {projectsByWorkspace.map(([wsName, projs]) => (
-                      <optgroup key={wsName} label={wsName}>
-                        {projs.map((p) => (
-                          <option key={p.id} value={p.id} disabled={d.projectIds.includes(p.id)}>
-                            {p.name}{d.projectIds.includes(p.id) ? ' ✓' : ''}
-                          </option>
-                        ))}
-                      </optgroup>
-                    ))}
-                  </select>
+                  {/* An existing project, found by typing, or a new one */}
+                  <div className="goal-proj-add">
+                  <button type="button" className="btn btn-sm" id={`goal-find-${d.id}`}
+                    aria-expanded={searchFor === d.id} aria-controls={`goal-search-${d.id}`}
+                    onClick={() => setSearchFor(searchFor === d.id ? null : d.id)}
+                    title="Search for a project in any workspace and add it">
+                    + Add existing project
+                  </button>
+                  <button type="button" className="btn btn-sm" onClick={() => setNewProjectFor(d.id)}
+                    title="Create a new project and add it to this deliverable">
+                    + Add new project
+                  </button>
+                  </div>
+                  {searchFor === d.id && (
+                    <ProjectSearch
+                      id={`goal-search-${d.id}`}
+                      groups={projectsByWorkspace}
+                      linked={d.projectIds}
+                      onPick={(pid) => { addProjectToDeliv(d.id, pid); closeSearch(); }}
+                    />
+                  )}
                 </div>
                 <button className="btn btn-sm btn-ghost" title="Remove deliverable" onClick={() => delDeliv(d.id)}>
                   <GoalIcon name="x" size={14} />
@@ -582,6 +615,17 @@ function GoalEditor({ goal, projectsByWorkspace = [], projectStats = {}, titleSe
         </div>
       </div>
     </div>
+
+    {newProjectFor && (
+      <ProjectEditor
+        project={null}
+        userId={userId}
+        workspace={workspaces.find((w) => w.id === (goal?.workspaceId || workspaceId)) || null}
+        onCreated={(project) => linkNewProject(newProjectFor, project)}
+        onClose={() => setNewProjectFor(null)}
+      />
+    )}
+    </>
   );
 }
 

@@ -180,6 +180,29 @@ const PATHS = {
   ),
   // Chevron right — used for breadcrumb separators
   'chevron-right': <path d="M9 5l7 7-7 7" />,
+  // The sidebar's own collapse / expand: a panel with its rail marked off, and
+  // an arrow for which way it will go.
+  'sidebar-collapse': (
+    <>
+      <rect x="3" y="4" width="18" height="16" rx="2" />
+      <path d="M9 4v16" />
+      <path d="M16.5 9L13.5 12l3 3" />
+    </>
+  ),
+  'sidebar-expand': (
+    <>
+      <rect x="3" y="4" width="18" height="16" rx="2" />
+      <path d="M9 4v16" />
+      <path d="M13.5 9l3 3-3 3" />
+    </>
+  ),
+  // Bell — the assistant's reminders
+  bell: (
+    <>
+      <path d="M6 9a6 6 0 0 1 12 0c0 6 2.5 7 2.5 7h-17S6 15 6 9" />
+      <path d="M10 20a2.2 2.2 0 0 0 4 0" />
+    </>
+  ),
   // Trash — used for delete affordances
   trash: (
     <>

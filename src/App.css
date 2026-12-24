@@ -6294,6 +6294,25 @@ a:hover { text-decoration: underline; }
    rule, so one is easy to tell from the next (on request). */
 .goal-edit-item { margin-bottom: 24px; }
 .goal-edit-item .goal-edit-fields { gap: 8px; }
+/* Add existing project · Add new project, side by side; wraps on a phone. */
+.goal-proj-add { display: flex; flex-wrap: wrap; gap: 8px; }
+.goal-proj-add .btn { flex: none; }
+/* …and the search the first one opens, in the page under them. */
+.psearch { border: 1px solid var(--c-border); border-radius: var(--r-md); padding: 8px; background: var(--c-surface); }
+.psearch .input { width: 100%; min-height: 32px; border-color: var(--c-input-border); }
+.psearch-list { max-height: 220px; overflow-y: auto; margin-top: 6px; }
+.psearch-ws { padding: 8px 8px 4px; font-size: 12px; color: var(--c-text-muted); }
+.psearch-item {
+  display: flex; align-items: center; gap: 8px; width: 100%; padding: 7px 8px;
+  border: 0; border-radius: var(--r-sm); background: none; color: var(--c-text);
+  font: inherit; font-size: 13px; text-align: left; cursor: pointer;
+}
+.psearch-item:hover:not(:disabled) { background: var(--c-surface-2); }
+.psearch-item.is-active { background: var(--c-accent-soft); }
+.psearch-item:disabled { color: var(--c-text-muted); cursor: default; }
+.psearch-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.psearch-added { flex: none; font-size: 12px; }
+.psearch-none { margin: 0; padding: 8px; font-size: 13px; color: var(--c-text-2); }
 
 /* Goal deliverable → linked-project progress pills (one per project) */
 
@@ -7924,7 +7943,7 @@ a:hover { text-decoration: underline; }
   overflow: hidden;
   flex: none;
 }
-.pe-bar > span { display: block; height: 100%; border-radius: var(--r-pill); }
+.pe-bar > span { display: block; height: 100%; border-radius: var(--r-pill); background: var(--c-accent); }
 .pe-pct {
   font-size: 11.5px;
   font-weight: 600;
@@ -7952,7 +7971,40 @@ a:hover { text-decoration: underline; }
   border-color: var(--c-accent);
 }
 .pe-phase-ctl { display: flex; gap: 2px; flex: none; }
-.pe-add-phase { margin: 8px 0 0 36px; align-self: flex-start; }
+.pe-struct-add { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 8px 0 0 36px; }
+
+/* A phase and its tasks take a drop as one block. Tasks sit under the phase's
+   name; every figure has a fixed slot, so the bars line up down the page. */
+.pe-group { border-radius: var(--r-md); }
+.pe-group.is-over { background: var(--c-accent-soft); }
+.pe-loose-head { padding: 9px 11px 4px; font-size: 12px; color: var(--c-text-muted); }
+.pe-task {
+  display: flex; align-items: center; margin-left: 72px;
+  border-radius: var(--r-md); color: var(--c-text);
+}
+.pe-task:hover { background: var(--c-surface-2); }
+.pe-task.is-dragging { opacity: 0.4; }
+.pe-task.is-overlay {
+  margin: 0; gap: 10px; padding: 7px 11px; font-size: 13px; cursor: grabbing;
+  background: var(--c-surface); border: 1px solid var(--c-border-strong);
+}
+.pe-task-grip {
+  flex: none; width: 20px; height: 30px; padding: 0; border: 0; background: none;
+  color: var(--c-text-3); font-size: 12px; cursor: grab; touch-action: none;
+}
+.pe-task-open {
+  flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px;
+  padding: 7px 11px 7px 4px; border: 0; background: none; color: inherit;
+  font: inherit; font-size: 13px; text-align: left; cursor: pointer;
+}
+.pe-task-grip:focus-visible,
+.pe-task-open:focus-visible { outline: 2px solid var(--c-accent); outline-offset: -2px; border-radius: var(--r-md); }
+.pe-task-code { flex: none; min-width: 24px; font-size: 11.5px; color: var(--c-text-muted); }
+.pe-task-title { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pe-task-hours { flex: none; width: 48px; text-align: right; font-size: 11.5px; color: var(--c-text-2); }
+.pe-task .pe-pct { font-weight: 400; }
+.pe-task-add { display: flex; gap: 6px; margin: 4px 0 6px 92px; }
+.pe-task-add .input { flex: 1; min-width: 0; }
 
 /* Details grid */
 .pe-grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
@@ -8207,11 +8259,16 @@ a:hover { text-decoration: underline; }
   .pe-grid3 { grid-template-columns: 1fr; }
   .pe-tree-proj  { margin-left: 0; }
   .pe-tree-phase { margin-left: 12px; }
-  .pe-add-phase  { margin-left: 12px; }
+  .pe-struct-add { margin-left: 12px; }
+  .pe-task       { margin-left: 16px; }
+  .pe-task-add   { margin-left: 16px; }
   /* Too narrow for badge + name + bar + pct + 3 controls on one line: drop the
      bar and percentage, and let the controls wrap onto their own row. */
   .pe-bar        { display: none; }
   .pe-pct        { display: none; }
+  /* …but a task's own figures are what its row is for, and it has no controls. */
+  .pe-task .pe-bar { display: block; width: 40px; }
+  .pe-task .pe-pct { display: block; }
   .pe-tree-row   { flex-wrap: wrap; row-gap: 6px; }
   .pe-tree-body  { flex: 1 1 60%; }
   .pe-phase-ctl  { margin-left: auto; }
@@ -10244,19 +10301,19 @@ a:hover { text-decoration: underline; }
 }
 .rail-collapse {
   margin-left: auto;
-  width: 28px;
-  height: 28px;
+  width: 36px;
+  height: 36px;
+  padding: 0;
   flex: none;
   border: none;
   background: transparent;
-  color: var(--c-text-3);
+  color: var(--c-text-2);
   border-radius: 4px;
   cursor: pointer;
   display: grid;
   place-items: center;
-  font-size: 13px;
-  line-height: 1;
 }
+.rail-collapse:focus-visible { outline: 2px solid var(--c-accent); outline-offset: -2px; }
 .rail-collapse:hover { background: var(--c-sidebar-hover-bg); color: var(--c-text); }
 
 .rail-label {
@@ -10528,6 +10585,8 @@ a:hover { text-decoration: underline; }
   border-right: 1px solid var(--c-border);
 }
 .chrome-tools:empty { display: none; }
+/* No page commands beside them: no divider with nothing after it. */
+.chrome-tools:has(+ .chrome-cmds:empty) { border-right: none; padding-right: 0; margin-right: 0; }
 /* The menu button sits at the head of the crumb strip on a phone. */
 .crumbs .nav-toggle { margin-right: 2px; }
 .crumbs .nav-toggle-icon span { background: var(--c-text-2); }
@@ -10915,6 +10974,82 @@ a:hover { text-decoration: underline; }
 .cd-accept:hover:not(:disabled) { background: var(--c-accent-soft); }
 @media (max-width: 720px) { .cd-fields { grid-template-columns: 1fr 1fr; } .cd-field-task { grid-column: 1 / -1; } }
 
+/* ── The assistant: the bell, its list and the pop-up ─────────────────────── */
+.as-bell { position: relative; }
+.as-bell-btn {
+  position: relative; width: 32px; height: 32px; padding: 0; display: grid; place-items: center;
+  border: none; border-radius: 4px; background: transparent; color: var(--c-text-2); cursor: pointer;
+}
+.as-bell-btn:hover, .as-bell-btn[aria-expanded="true"] { background: var(--c-surface-3); color: var(--c-text); }
+.as-bell-btn:focus-visible { outline: 2px solid var(--c-accent); outline-offset: -2px; }
+.as-badge {
+  position: absolute; top: 0; right: 0; min-width: 16px; height: 16px; padding: 0 4px; box-sizing: border-box;
+  border-radius: 8px; background: var(--c-danger); color: #fff; font: 600 11px/16px var(--font-sans); text-align: center;
+}
+.as-panel {
+  position: absolute; top: calc(100% + 6px); right: 0; z-index: 70; width: 380px; max-width: calc(100vw - 32px);
+  max-height: min(560px, calc(100vh - 120px)); overflow-y: auto; box-sizing: border-box; padding: 16px;
+  background: var(--c-surface); border: 1px solid var(--c-border); border-radius: 8px; box-shadow: var(--shadow-lg);
+}
+.as-panel-head { display: flex; align-items: center; gap: 6px; }
+.as-panel-title { margin: 0; font-size: 16px; font-weight: 600; color: var(--c-text); }
+.as-plan { margin-left: auto; }
+.as-panel .infotip-pop { left: auto; right: -160px; max-width: 300px; }
+.as-group { margin: 16px 0 4px; font-size: 12px; font-weight: 600; color: var(--c-text-2); }
+.as-list { list-style: none; margin: 0; padding: 0; }
+.as-row {
+  display: flex; flex-direction: column; gap: 2px; width: calc(100% + 16px); margin: 0 -8px; padding: 8px;
+  border: none; border-radius: 4px; background: transparent; text-align: left; font: inherit; cursor: pointer;
+}
+.as-row:hover { background: var(--c-surface-3); }
+.as-row:focus-visible { outline: 2px solid var(--c-accent); outline-offset: -2px; }
+.as-row-title { font-size: 14px; color: var(--c-text); }
+.as-row-meta { font-size: 12px; color: var(--c-text-2); }
+.as-started { display: flex; flex-direction: column; gap: 2px; padding: 8px 0; }
+.as-started-tools { display: flex; align-items: center; gap: 6px; margin-top: 6px; }
+.as-hours { width: 84px; min-height: 28px; height: 28px; border-color: var(--c-input-border); }
+.as-empty, .as-problem { margin: 12px 0 0; font-size: 13px; color: var(--c-text-2); }
+.as-problem { color: var(--c-warn-ink); }
+
+.as-dialog { position: relative; }
+/* The "Decline this?" question opens over it. The pop-up is drawn at the end of
+   the page, so without this it would cover the question it asked. */
+.modal-backdrop:has(> .as-dialog) { z-index: 95; }
+.as-dialog .modal-title { padding-right: 36px; }
+.as-close {
+  position: absolute; top: 18px; right: 18px; width: 32px; height: 32px; border: none; border-radius: 4px;
+  background: transparent; color: var(--c-text-2); font-size: 20px; line-height: 1; cursor: pointer;
+}
+.as-close:hover { background: var(--c-surface-3); color: var(--c-text); }
+.as-close:focus-visible { outline: 2px solid var(--c-accent); outline-offset: -2px; }
+.as-meta { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 0 0 12px; font-size: 12px; color: var(--c-text-2); }
+.as-kind { font-weight: 600; color: var(--c-text); }
+.as-why, .as-task { margin: 0 0 6px; font-size: 14px; color: var(--c-text-2); }
+.as-link { padding: 0; border: none; background: none; font: inherit; color: var(--c-accent-ink); text-align: left; cursor: pointer; }
+.as-link:hover { text-decoration: underline; }
+.as-work, .as-form { margin-top: 16px; }
+.as-head { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 6px 12px; margin: 0 0 12px; font-size: 14px; }
+.as-head dt { color: var(--c-text-2); }
+.as-head dd { margin: 0; color: var(--c-text); overflow-wrap: anywhere; }
+.as-body {
+  max-height: 300px; overflow-y: auto; margin: 0; padding: 12px; border-radius: 4px; background: var(--c-surface-2);
+  font-size: 14px; line-height: 1.5; color: var(--c-text); white-space: pre-wrap; overflow-wrap: anywhere;
+}
+.as-blank { margin: 0; font-size: 14px; color: var(--c-warn-ink); }
+.as-form { display: flex; flex-direction: column; gap: 12px; }
+.as-field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--c-text-2); }
+.as-field .input, .as-field .textarea, .as-ask .input { border-color: var(--c-input-border); font-size: 14px; }
+.as-field .textarea { resize: vertical; line-height: 1.5; }
+.as-field-when { max-width: 240px; }
+.as-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.as-ask { display: flex; gap: 8px; }
+.as-ask .input { flex: 1; min-width: 0; }
+.as-hint { margin: 12px 0 0; font-size: 12px; color: var(--c-text-2); }
+.as-error { margin: 8px 0 0; font-size: 13px; color: var(--c-danger-ink); }
+.as-dialog .modal-actions { align-items: center; border-top: none; padding-top: 0; }
+.as-spring { flex: 1; }
+.as-later .select { width: 104px; }
+
 /* ── Settings → AI: Claude on this Mac (ClaudeConnectSection) ─────────────── */
 .cc-title { display: flex; align-items: center; gap: 6px; }
 .cc-devices { list-style: none; margin: 0 0 12px; padding: 0; display: flex; flex-direction: column; gap: 8px; }
@@ -11247,7 +11382,8 @@ a:hover { text-decoration: underline; }
 .ptable-rail { display: none; }  /* project colour as a rail: removed (professional design) */
 .ptable-cell { display: flex; align-items: center; }
 
-.ptable-name-cell { display: flex; align-items: center; gap: 11px; min-width: 0; padding-right: 12px; }
+/* Indented past the segment's name, so a project reads as inside it (on request). */
+.ptable-name-cell { display: flex; align-items: center; gap: 11px; min-width: 0; padding: 0 12px 0 44px; }
 .ptable-icon {
   width: 30px;
   height: 30px;
@@ -13756,16 +13892,17 @@ button.te-next-task:focus-visible { outline: 2px solid var(--c-accent); outline-
 }
 .bcard.kanban .bx-board { padding: 14px 16px 16px; }
 
-/* Goals: an edit control that says what it is. The title was the only way in,
-   which is not a thing anybody guesses (T-0161). */
+/* Goals: the pencil at the end of a card's title row. The title opens the
+   editor too, which is not a thing anybody guesses (T-0161). An icon with no
+   border and no fill (on request); hover and focus are what show its edge. */
 .gl-edit {
-  margin-left: 8px; flex: none;
-  border: 1px solid var(--c-border); background: var(--c-surface);
-  color: var(--c-text-2); border-radius: var(--r-md);
-  padding: 4px 10px; font-size: 11.5px; font-weight: 600;
-  cursor: pointer; font-family: inherit;
+  width: 28px; height: 28px; flex: none; align-self: flex-start;
+  display: grid; place-items: center;
+  border: 0; background: none; padding: 0;
+  color: var(--c-text-3); border-radius: var(--r-md); cursor: pointer;
 }
-.gl-edit:hover { background: var(--c-surface-2); color: var(--c-text); border-color: var(--c-border-strong); }
+.gl-edit:hover { background: var(--c-surface-2); color: var(--c-text); }
+.gl-edit:focus-visible { outline: 2px solid var(--c-accent); outline-offset: 1px; }
 
 /* ═══════════════════════════════════════════════════════════════════════════
    THE PHONE APP — src/mobile/*, built to "Mobile App v7.dc.html".

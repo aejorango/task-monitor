@@ -198,6 +198,11 @@ test('the rail shows names, not only glyphs', () => {
   assert.match(shell, /rail-narrow/);
   assert.match(shell, /RAIL_NARROW_KEY/);
   assert.match(css, /\.app-shell\.rail-narrow \{ --rail-w: 64px; \}/);
+  // Its control is a drawn icon at the size of the rail's own rows, not a
+  // 13px « (on request: too small to see).
+  assert.doesNotMatch(shell, /[«»]/);
+  assert.match(shell, /railNarrow \? 'sidebar-expand' : 'sidebar-collapse'/);
+  assert.match(css, /\.rail-collapse \{[^}]*width: 36px;\s*height: 36px/);
 });
 
 test('every tab the Explorer mockups name has a page behind it', () => {

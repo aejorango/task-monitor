@@ -89,7 +89,7 @@ function Harness() {
             aria-pressed={narrow}
             aria-label={narrow ? 'Expand the sidebar' : 'Collapse the sidebar to icons'}
             title={narrow ? 'Expand the sidebar' : 'Collapse the sidebar to icons'}
-          >{narrow ? '»' : '«'}</button>
+          ><Icon name={narrow ? 'sidebar-expand' : 'sidebar-collapse'} size={22} /></button>
         </div>
         <div className="rail-ws">
           <WorkspaceSwitcher
@@ -140,6 +140,12 @@ function Harness() {
           <button className="btn btn-sm btn-ghost" onClick={() => setOnline((o) => !o)}>
             {online ? 'Go offline' : 'Go online'}
           </button>
+          {/* The assistant's bell; the real one, with its list, is in the desktop harness. */}
+          <div className="as-bell">
+            <button type="button" className="as-bell-btn" aria-label="Assistant: 3 waiting for you" title="Assistant">
+              <Icon name="bell" size={20} /><span className="as-badge" aria-hidden="true">3</span>
+            </button>
+          </div>
         </>}
         filters={activeHub?.id === 'board' ? (
           <>
@@ -1518,6 +1524,9 @@ function GoalsSample() {
                 <span className="gl-due">{g.due}</span>
               </div>
             </div>
+            <button type="button" className="gl-edit" aria-label={`Edit ${g.name}`} title={`Edit ${g.name}`}>
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 20h9" /><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4z" /></svg>
+            </button>
           </div>
           <div className="gl-band">
             <div className="gl-band-cell">

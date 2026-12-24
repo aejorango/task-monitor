@@ -3,6 +3,7 @@
 
 import { useEffect, useState, useCallback } from 'react';
 import { DEFAULT_DUE_ALERT_SETTINGS } from '../services/dueAlerts';
+import { DEFAULT_ASSISTANT } from '../services/assistant';
 
 const STORAGE_KEY = 'task-monitor.settings.v1';
 
@@ -17,13 +18,15 @@ const DEFAULTS = {
   defaultProject:  null,      // projectId to preselect in quick-add
   weekStart:       1,         // 0=Sun, 1=Mon
   dueAlerts:       { ...DEFAULT_DUE_ALERT_SETTINGS }, // in-app due-task modal
+  assistant:       { ...DEFAULT_ASSISTANT },          // the daily plan and its bell
 };
 
-// Shallow merge, except nested settings objects (dueAlerts) which merge one
+// Shallow merge, except nested settings objects (dueAlerts, assistant) which merge one
 // level deep so users who saved settings before a key existed get its default.
 function merge(base, patch) {
   const next = { ...base, ...patch };
   if (patch && patch.dueAlerts) next.dueAlerts = { ...base.dueAlerts, ...patch.dueAlerts };
+  if (patch && patch.assistant) next.assistant = { ...base.assistant, ...patch.assistant };
   return next;
 }
 

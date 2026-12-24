@@ -605,7 +605,10 @@ export async function askAIJson(system, userPrompt, opts = {}) {
     ...(r.degraded ? { degraded: true, reason: r.reason } : {}),
   });
   if (String(first.provider).startsWith('mock')) {
-    throw new Error(first.reason || 'No AI brain is connected, so structured output is unavailable.');
+    // `reason` describes stand-in text, and nobody is shown any here: this throws.
+    const e = new Error('The AI did not answer just now. Please try again in a moment.');
+    e.detail = first.operatorHint || first.reason || 'No AI provider is connected.';
+    throw e;
   }
   try {
     return wrap(extractJson(first.text), first);

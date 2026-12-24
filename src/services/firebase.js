@@ -32,6 +32,7 @@ import {
   onSnapshot,
   serverTimestamp,
   writeBatch,
+  runTransaction,
   increment,
   arrayUnion,
   arrayRemove,
@@ -62,6 +63,7 @@ import { normalizeIcon } from './icons';
 import {
   DRAFTS, PAIRING_TTL_MIN, connectionCode, draftToActivity, randomId, sealToken,
 } from './claudeConnector';
+import { canClaimDay } from './assistant';
 import { attachmentPaths, orphanedPaths, safeFilename, uploadPath } from './uploadPaths';
 import { noticesForAssignment, noticesForComment, watchersOf } from './mentions';
 import {
@@ -2903,6 +2905,95 @@ export async function linkClaudeFolder(userId, folderPath, task) {
     userId, path, taskId: task.id, taskTitle: task.title || '', projectId: task.projectId || null,
     updatedAt: serverTimestamp(),
   });
+}
+
+// ─── The assistant: today's plan, waiting for a yes ─────────────────────────
+// The rules are the pure services/assistant.js; the plan is hooks/useAssistant.js.
+// Everything here is the person's own: nobody else reads or writes it.
+
+const ASSISTANT_ITEMS = 'assistantItems';
+const assistantDay = (userId, date) => doc(db, 'assistantDays', `${userId}_${date}`);
+
+/**
+ * Take today's plan, so two tabs or two computers never both write one.
+ * → false when it is already taken.
+ */
+export async function claimAssistantDay(userId, date) {
+  const ref = assistantDay(userId, date);
+  return await runTransaction(db, async (tx) => {
+    const snap = await tx.get(ref);
+    if (!canClaimDay(snap.exists() ? snap.data() : null)) return false;
+    tx.set(ref, { userId, date, status: 'planning', startedAt: Date.now() });
+    return true;
+  });
+}
+export async function finishAssistantDay(userId, date, count) {
+  return await setDoc(assistantDay(userId, date), { userId, date, status: 'done', startedAt: Date.now(), count });
+}
+/** The plan failed: give the day back so it can be tried again. */
+export async function releaseAssistantDay(userId, date) {
+  return await setDoc(assistantDay(userId, date), { userId, date, status: 'released', startedAt: Date.now() });
+}
+
+/** What is waiting or started, live. Equality filters only: no index. */
+export function subscribeToAssistantItems(userId, callback, onError) {
+  const q = query(collection(db, ASSISTANT_ITEMS), where('userId', '==', userId), where('status', 'in', ['pending', 'approved']));
+  const failed = listenerError('assistantItems', () => {});
+  return onSnapshot(q, (snap) => {
+    callback(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
+  }, (err) => { failed(err); onError?.(err); });
+}
+/** Everything proposed on these days, whatever became of it. */
+export async function getAssistantItems(userId, dates) {
+  const snap = await getDocs(query(collection(db, ASSISTANT_ITEMS), where('userId', '==', userId), where('date', 'in', dates)));
+  return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+}
+export async function addAssistantItem(userId, item) {
+  const ref = await addDoc(collection(db, ASSISTANT_ITEMS), { ...item, userId, createdAt: serverTimestamp() });
+  return ref.id;
+}
+export async function updateAssistantItem(itemId, patch) {
+  return await updateDoc(doc(db, ASSISTANT_ITEMS, itemId), { ...patch, updatedAt: serverTimestamp() });
+}
+/** Approve a schedule: the task's dates and the item, in one commit. */
+export async function applyAssistantSchedule(item, plan, status = 'done') {
+  const batch = writeBatch(db);
+  batch.update(doc(db, 'tasks', item.taskId), { plan, updatedAt: serverTimestamp() });
+  batch.update(doc(db, ASSISTANT_ITEMS, item.id), { status, planStart: item.planStart || null, planEnd: item.planEnd, updatedAt: serverTimestamp() });
+  return await batch.commit();
+}
+/** Log finished work: the activity entry (with the task's counters) and the item, in one commit. */
+export async function logAssistantItem(userId, task, item, hoursSpent) {
+  const batch = writeBatch(db);
+  const ref = stageActivity(batch, userId, task, { comment: item.title, hoursSpent });
+  batch.update(doc(db, ASSISTANT_ITEMS, item.id), { status: 'done', activityId: ref.id, updatedAt: serverTimestamp() });
+  await batch.commit();
+  return ref.id;
+}
+
+/** One task as it is now, or null. */
+export async function getTaskOnce(taskId) {
+  const snap = await getDoc(doc(db, 'tasks', taskId));
+  return snap.exists() && !snap.data().deleted ? { id: snap.id, ...snap.data() } : null;
+}
+
+// Read once, when a plan or a report is made — not a listener on every task in
+// every workspace held open all day for something that happens each morning.
+async function liveRows(name, workspaceIds) {
+  const snaps = await Promise.all(workspaceIds.map((id) => getDocs(query(collection(db, name), where('workspaceId', '==', id)))));
+  return snaps.flatMap((s) => s.docs.map((d) => ({ id: d.id, ...d.data() }))).filter((x) => !x.deleted && !x.archived);
+}
+export async function getAssistantContext(workspaceIds) {
+  const [tasks, projects, goals] = await Promise.all(['tasks', 'projects', 'goals'].map((n) => liveRows(n, workspaceIds)));
+  return { tasks, projects, goals };
+}
+/** A workspace's tasks, projects and last 30 days of activity, for a report. */
+export async function getReportData(workspaceId, sinceDate) {
+  const [tasks, projects, acts] = await Promise.all([
+    liveRows('tasks', [workspaceId]), liveRows('projects', [workspaceId]),
+    getDocs(query(activitiesRef, where('workspaceId', '==', workspaceId), where('date', '>=', sinceDate), orderBy('date', 'desc'))),
+  ]);
+  return { tasks, projects, activities: acts.docs.map((d) => ({ id: d.id, ...d.data() })) };
 }
 
 /** Firestore Timestamps → ISO strings, so a draft sorts and prints like the connector wrote it. */

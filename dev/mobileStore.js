@@ -120,6 +120,29 @@ let state = {
       summary: 'Drafted the retry policy: 0/30/300 s backoff, signed bodies, and what a 4xx means.', files: [] },
   ],
   folders: [],
+  // The assistant: one of each kind waiting, one for later, one started.
+  assistantDays: { [`u-ace_${T}`]: { status: 'done' } },
+  assistant: [
+    { id: 'as-1', userId: ME, kind: 'email', status: 'pending', date: T, remindAt: Date.now() - 5 * 60000,
+      title: 'Chase the KYC vendor sign-off', why: 'It is a day late, and the loan migration is waiting on it.',
+      taskId: 't-2', taskTitle: 'KYC vendor MSA sign-off', projectId: 'p-sblaf', projectName: 'SBLAF onboarding', workspaceId: 'ws-1',
+      toName: 'Mia Santos', to: 'mia@example.test', subject: 'KYC vendor agreement: can we close it today?',
+      body: 'Hi Mia,\n\nThe KYC vendor agreement was due yesterday, and the loan record migration cannot finish without it.\n\nCould you tell me what is still open, and whether we can have it signed by [day]?\n\nThank you,\nAce' },
+    { id: 'as-2', userId: ME, kind: 'document', status: 'pending', date: T, remindAt: Date.now() - 4 * 60000,
+      title: 'Write the webhook retry policy', why: 'Due in two days, and the partner checklist refers to it.',
+      taskId: 't-5', taskTitle: 'Webhook retry policy doc', projectId: 'p-api', projectName: 'Partner API', workspaceId: 'ws-1',
+      body: 'You are a technical writer for a lending platform.\n\n## Deliverable\nA two-page webhook retry policy for partner engineers.' },
+    { id: 'as-3', userId: ME, kind: 'schedule', status: 'pending', date: T, remindAt: Date.now() - 3 * 60000,
+      title: 'Give the loan migration a real date', why: 'It is three days late with 3.5 hours left.',
+      taskId: 't-1', taskTitle: 'Migrate legacy loan records', projectId: 'p-sblaf', projectName: 'SBLAF onboarding', workspaceId: 'ws-1',
+      planStart: at(0), planEnd: at(4) },
+    { id: 'as-4', userId: ME, kind: 'report', status: 'pending', date: T, remindAt: Date.now() + 3 * 3600000,
+      title: 'Send the SBLAF status report', why: 'The project is red and nobody has had an update this week.',
+      taskId: 't-1', taskTitle: 'Migrate legacy loan records', projectId: 'p-sblaf', projectName: 'SBLAF onboarding', workspaceId: 'ws-1' },
+    { id: 'as-5', userId: ME, kind: 'document', status: 'approved', date: T, remindAt: Date.now() - 3 * 3600000,
+      title: 'Outline the partner training session', why: '', taskId: 't-6', taskTitle: 'Partner onboarding checklist',
+      projectId: 'p-api', projectName: 'Partner API', workspaceId: 'ws-1', body: 'You are a trainer. Outline a 90 minute session.' },
+  ],
 };
 
 // Dependencies and relations, so Board → Node has a graph to draw: two chains
@@ -268,6 +291,12 @@ const CALLS = {
     return { id };
   },
   async updateProject(id, updates) { set((s) => ({ ...s, projects: s.projects.map((x) => (x.id === id ? { ...x, ...updates } : x)) })); },
+  async addGoal(userId, goal) {
+    const id = nid('g');
+    set((s) => ({ ...s, goals: [...s.goals, { ...goal, id, userId }] }));
+    return { id };
+  },
+  async updateGoal(id, updates) { set((s) => ({ ...s, goals: s.goals.map((x) => (x.id === id ? { ...x, ...updates } : x)) })); },
   async archiveProject(id) { set((s) => ({ ...s, projects: s.projects.map((x) => (x.id === id ? { ...x, archived: true } : x)) })); },
   async unarchiveProject(id) { set((s) => ({ ...s, projects: s.projects.map((x) => (x.id === id ? { ...x, archived: false } : x)) })); },
   async addSegmentToWorkspace(wsId, name) {
@@ -306,6 +335,35 @@ const CALLS = {
   async discardActivityDraft(id) { set((s) => ({ ...s, drafts: s.drafts.map((d) => (d.id === id ? { ...d, status: 'discarded' } : d)) })); },
   async restoreActivityDraft(id) { set((s) => ({ ...s, drafts: s.drafts.map((d) => (d.id === id ? { ...d, status: 'pending' } : d)) })); },
   async linkClaudeFolder(userId, path, t) { set((s) => ({ ...s, folders: [...s.folders, { userId, path, taskId: t.id }] })); },
+  // The assistant — the same effects firebase.js has, in memory.
+  async claimAssistantDay(userId, date) {
+    const k = `${userId}_${date}`;
+    if (state.assistantDays[k]) return false;
+    set((s) => ({ ...s, assistantDays: { ...s.assistantDays, [k]: { status: 'planning' } } }));
+    return true;
+  },
+  async finishAssistantDay(userId, date) { set((s) => ({ ...s, assistantDays: { ...s.assistantDays, [`${userId}_${date}`]: { status: 'done' } } })); },
+  // The real one marks it released; here the entry simply goes.
+  async releaseAssistantDay(userId, date) { set((s) => { const d = { ...s.assistantDays }; delete d[`${userId}_${date}`]; return { ...s, assistantDays: d }; }); },
+  async getAssistantItems(userId, dates) { return state.assistant.filter((i) => dates.includes(i.date)); },
+  async addAssistantItem(userId, item) { const id = nid('as'); set((s) => ({ ...s, assistant: [...s.assistant, { ...item, id, userId }] })); return id; },
+  async updateAssistantItem(id, patch) { set((s) => ({ ...s, assistant: s.assistant.map((i) => (i.id === id ? { ...i, ...patch } : i)) })); },
+  async applyAssistantSchedule(item, plan, status = 'done') {
+    set((s) => ({ ...s, tasks: s.tasks.map((t) => (t.id === item.taskId ? { ...t, plan } : t)) }));
+    await CALLS.updateAssistantItem(item.id, { status, planStart: item.planStart || null, planEnd: item.planEnd });
+  },
+  async logAssistantItem(userId, t, item, hoursSpent) {
+    await CALLS.addActivity(userId, t, { comment: item.title, hoursSpent, date: T });
+    await CALLS.updateAssistantItem(item.id, { status: 'done' });
+  },
+  async getTaskOnce(id) { return state.tasks.find((t) => t.id === id && !t.deleted) || null; },
+  async getAssistantContext(ids) {
+    const here = (x) => ids.includes(wsOf(x));
+    return { tasks: state.tasks.filter(here), projects: state.projects.filter(here), goals: state.goals };
+  },
+  async getReportData(ws, since) {
+    return { tasks: state.tasks.filter(inOne(ws)), projects: state.projects.filter(inOne(ws)), activities: state.activities.filter((x) => inOne(ws)(x) && x.date >= since) };
+  },
   async notifyAssignment() {},
   async signOutUser() {},
 };
@@ -334,6 +392,7 @@ const SUBS = {
   subscribeToActivitiesAcrossWorkspaces: (ids, since) => state.activities.filter((a) => ids.includes(wsOf(a)) && (!since || a.date >= since)),
   subscribeToMyNotifications: () => state.notices,
   subscribeToActivityDrafts: () => state.drafts.filter((d) => d.status === 'pending'),
+  subscribeToAssistantItems: () => state.assistant.filter((i) => ['pending', 'approved'].includes(i.status)),
   subscribeToConnectorDevices: () => state.devices.filter((d) => !d.revoked),
 };
 

@@ -638,6 +638,25 @@ service cloud.firestore {
                           && request.resource.data.userId == resource.data.userId;
     }
 
+    // ─── The assistant ─────────────────────────────────────────────────────
+    // Work it prepared for one person: drafts, prompts, proposed dates. Theirs
+    // alone. Approving one writes a task or an activity through those rules.
+    match /assistantItems/{itemId} {
+      allow read:   if isOwner(resource);
+      allow create: if isCreatingOwn();
+      allow update: if isOwner(resource)
+                    && request.resource.data.userId == resource.data.userId;
+    }
+
+    // "Today is planned", one per person per day: `<uid>_<date>`. The read is
+    // decided by the ID, because the first read of the day is of a document
+    // that does not exist yet and so has no owner to check.
+    match /assistantDays/{dayId} {
+      allow get:            if isApproved() && dayId.split('_')[0] == request.auth.uid;
+      allow list:           if false;
+      allow create, update: if isCreatingOwn() && dayId.split('_')[0] == request.auth.uid;
+    }
+
     // Default deny
     match /{document=**} {
       allow read, write: if false;

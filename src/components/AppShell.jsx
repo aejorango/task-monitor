@@ -9,6 +9,7 @@ import { useOnline } from '../hooks/useOnline';
 import { addSavedView, auth, onAuthChange } from '../services/firebase';
 import WorkspaceSwitcher from './WorkspaceSwitcher';
 import Icon from './Icon';
+import AssistantBell from './AssistantBell';
 import TaskDoneCelebration from './TaskDoneCelebration';
 import { goToTask as openTask } from '../services/openTask';
 import { versionLine } from '../services/appVersion';
@@ -180,7 +181,7 @@ export default function AppShell({ userId, ready, projects, route, navigate, chi
             aria-pressed={railNarrow}
             aria-label={railNarrow ? 'Expand the sidebar' : 'Collapse the sidebar to icons'}
             title={railNarrow ? 'Expand the sidebar' : 'Collapse the sidebar to icons'}
-          >{railNarrow ? '»' : '«'}</button>
+          ><Icon name={railNarrow ? 'sidebar-expand' : 'sidebar-collapse'} size={22} /></button>
         </div>
 
         {/* The workspace is WHERE you are, so it sits with the sections
@@ -240,6 +241,7 @@ export default function AppShell({ userId, ready, projects, route, navigate, chi
               A saved view still has a home — Reports → Library lists every
               one with Open and Remove — and Save view says so when it saves. */}
           <SaveViewButton route={route} userId={userId} />
+          <AssistantBell userId={userId} navigate={navigate} />
         </>}
         // The filters sit at the right-hand end of the tab strip, left of the
         // Find item box and drawn like it. They were a strip of their own

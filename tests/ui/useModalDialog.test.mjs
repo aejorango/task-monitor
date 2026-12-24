@@ -351,3 +351,33 @@ test('focus is still moved in once, when the modal opens', async () => {
   ui.unmount();
   outside.remove();
 });
+
+test('with one modal over another, Escape closes only the top one', async () => {
+  // stopPropagation() does not stop a second listener on the same node, so the
+  // modal UNDERNEATH used to close first: the goal editor, and everything
+  // typed in it, behind the project editor.
+  const closed = [];
+  function Two() {
+    const [top, setTop] = React.useState(false);
+    return h(React.Fragment, null,
+      h(Panel, { onClose: () => closed.push('under'), title: 'under' }),
+      h('button', { type: 'button', id: 'open-top', onClick: () => setTop(true) }),
+      top ? h(Panel, { onClose: () => { closed.push('top'); setTop(false); }, title: 'top' }) : null);
+  }
+  const { act } = await import('react');
+  const ui = await mount(h(Two));
+  await act(async () => { ui.container.querySelector('#open-top').click(); });
+  const [, top] = ui.container.querySelectorAll('[role="dialog"]');
+  assert.ok(top.contains(document.activeElement), 'focus starts in the top one');
+
+  const items = [...top.querySelectorAll('button, input')];
+  items.at(-1).focus();
+  await press('Tab');
+  assert.equal(document.activeElement, items[0], 'Tab stays in the top one');
+
+  await press('Escape');
+  assert.deepEqual(closed, ['top'], 'the one underneath is untouched');
+  await press('Escape');
+  assert.deepEqual(closed, ['top', 'under'], 'and has its keys back');
+  ui.unmount();
+});
