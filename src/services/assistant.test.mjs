@@ -28,39 +28,47 @@ test('my work is assigned to me, or created by me and handed to nobody', () => {
   assert.equal(isMyWork(task({ status: 'done' }), 'me'), false);
 });
 
-test('the bell: today first, yesterday once today is done, tomorrow once both are', () => {
-  const T = '2026-12-24';
-  const on = (id, endDate, o) => task({ id, title: id, plan: { endDate }, ...o });
-  const today = [on('a', T), on('b', T, { status: 'doing', priority: 'high' }), on('c', T, { status: 'review' }), on('d', T, { status: 'done' })];
-  const yesterday = [on('y', '2026-12-23', { status: 'doing' }), on('z', '2026-12-23', { status: 'done' })];
-  const tomorrow = [on('m', '2026-12-25')];
-  const others = [on('old', '2026-11-02'), on('mia', T, { assignedTo: ['mia'] }), task({ id: 'undated' })];
-  const all = [...others, ...tomorrow, ...yesterday, ...today];
-  const ids = (w) => [w.group, w.tasks.map((t) => t.id)];
-  assert.deepEqual(ids(dueWork(all, 'me', T)), ['today', ['b', 'a', 'c']], 'every unfinished status, high priority first');
-  const finish = (list) => list.map((t) => ({ ...t, status: 'done' }));
-  const second = dueWork([...others, ...tomorrow, ...yesterday, ...finish(today)], 'me', T);
-  assert.deepEqual(ids(second), ['yesterday', ['y']]);
-  assert.equal(second.note, 'Everything due today is done.');
-  const third = dueWork([...others, ...tomorrow, ...finish(yesterday)], 'me', T);
-  assert.deepEqual(ids(third), ['tomorrow', ['m']]);
-  assert.equal(third.note, 'Nothing is due today.', 'none due is not the same as all done');
-  assert.deepEqual(ids(dueWork(others, 'me', T)), [null, []]);
+const T = '2026-12-24';
+const on = (id, endDate, o) => task({ id, title: id, plan: { endDate }, ...o });
+const TODAY = [on('a', T), on('b', T, { status: 'doing', priority: 'high' }), on('c', T, { status: 'review' }), on('d', T, { status: 'done' })];
+const YESTERDAY = [on('y', '2026-12-23', { status: 'doing' }), on('z', '2026-12-23', { status: 'done' })];
+const TOMORROW = [on('m', '2026-12-25')];
+const OTHERS = [on('old', '2026-11-02'), on('twodays', '2026-12-22'), on('week', '2026-12-31'), on('mia', T, { assignedTo: ['mia'] }), task({ id: 'undated' })];
+const ALL = [...OTHERS, ...TOMORROW, ...YESTERDAY, ...TODAY];
+const finish = (list) => list.map((t) => ({ ...t, status: 'done' }));
+
+test('the bell: today, then yesterday, then tomorrow; unfinished only, and nothing older', () => {
+  const ids = (w) => w.groups.map((g) => [g.id, g.tasks.map((t) => t.id)]);
+  const all = dueWork(ALL, 'me', T);
+  assert.deepEqual(ids(all), [['today', ['b', 'a', 'c']], ['yesterday', ['y']], ['tomorrow', ['m']]], 'every unfinished status, high priority first');
+  assert.deepEqual(all.tasks.map((t) => t.id), ['b', 'a', 'c', 'y', 'm']);
+  assert.equal(all.note, '');
+  const later = dueWork([...OTHERS, ...TOMORROW, ...YESTERDAY, ...finish(TODAY)], 'me', T);
+  assert.deepEqual(ids(later), [['yesterday', ['y']], ['tomorrow', ['m']]]);
+  assert.equal(later.note, 'Everything due today is done.');
+  assert.equal(dueWork(TOMORROW, 'me', T).note, 'Nothing is due today.', 'none due is not the same as all done');
+  assert.deepEqual(dueWork(OTHERS, 'me', T).groups, []);
   assert.deepEqual(dueDates('2027-01-01'), ['2027-01-01', '2026-12-31', '2027-01-02']);
 });
 
-test('the plan is about the tasks the bell is showing', () => {
-  assert.match(pickPrompt({ ...ctx(), people: [], focus: 'today' }).system, /Every task listed is due today/);
-  assert.doesNotMatch(pickPrompt({ ...ctx(), people: [] }).system, /Every task listed is/);
-  const loose = [pick({ taskId: null, title: 'Something for a goal' })];
-  assert.equal(normalizePicks(loose, ctx({ focus: 'today' })).length, 0);
-  assert.equal(normalizePicks(loose, ctx()).length, 1);
+test('the plan is told the same order, and its answer is put back into it', () => {
+  const { tasks } = dueWork(ALL, 'me', T);
+  const { user } = pickPrompt({ tasks, now: NOW });
+  assert.deepEqual([...user.matchAll(/^- id:(\w+)/gm)].map((m) => m[1]), ['b', 'a', 'c', 'y', 'm']);
+  assert.match(user, /id:y .*due yesterday and not finished/);
+  const raw = [pick({ taskId: 'm', time: '11:00' }), pick({ taskId: 'y', time: '12:00' }), pick({ taskId: 'a', time: '17:00' })];
+  const out = normalizePicks(raw, ctx({ tasks }));
+  assert.deepEqual(out.map((i) => i.taskId), ['a', 'y', 'm']);
+  assert.deepEqual(out.map((i) => new Date(i.remindAt).getHours()), [11, 12, 17], 'and they come up in that order');
+  assert.deepEqual(normalizePicks(raw, ctx({ tasks, room: 1 })).map((i) => i.taskId), ['a'], 'with little room, today wins');
+  assert.equal(normalizePicks([pick({ taskId: null }), pick({ taskId: 'old' })], ctx({ tasks })).length, 0, 'nothing outside the list');
 });
 
-test('prepared work for a finished or removed task is closed', () => {
-  const items = [{ id: 1, status: 'pending', taskId: 't1' }, { id: 2, status: 'pending', taskId: 't2' },
-    { id: 3, status: 'pending', taskId: 'gone' }, { id: 4, status: 'approved', taskId: 't2' }, { id: 5, status: 'pending', taskId: null }];
-  assert.deepEqual(staleItems(items, [task(), task({ id: 't2', status: 'done' })]).map((i) => i.id), [2, 3]);
+test('prepared work for anything else is closed, unless the person put it off themself', () => {
+  const item = (taskId, o) => ({ id: taskId, status: 'pending', taskId, ...o });
+  const items = [item('a'), item('y'), item('m'), item('d'), item('old'), item('undated'), item('gone'), item(null, { id: 'loose' }),
+    item('twodays', { postponed: true }), item('z', { postponed: true }), item('old', { id: 'started', status: 'approved' })];
+  assert.deepEqual(staleItems(items, ALL, 'me', T).map((i) => i.id), ['d', 'old', 'undated', 'gone', 'loose', 'z']);
 });
 
 test('names go to the AI, email addresses do not', () => {
@@ -111,9 +119,10 @@ test('what cannot be used is dropped, not repaired', () => {
 });
 
 test('never more than the room there is', () => {
-  const many = Array.from({ length: 9 }, (_, i) => pick({ taskId: null, title: `Thing ${i}` }));
-  assert.equal(normalizePicks(many, ctx()).length, MAX_ITEMS);
-  assert.equal(normalizePicks(many, ctx({ room: 2 })).length, 2);
+  const tasks = Array.from({ length: 9 }, (_, i) => task({ id: `n${i}` }));
+  const many = tasks.map((t) => pick({ taskId: t.id }));
+  assert.equal(normalizePicks(many, ctx({ tasks })).length, MAX_ITEMS);
+  assert.equal(normalizePicks(many, ctx({ tasks, room: 2 })).length, 2);
 });
 
 test('Gmail gets the whole message, or is opened without it when it is too long for a link', () => {

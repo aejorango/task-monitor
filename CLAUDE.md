@@ -1080,16 +1080,21 @@ assistantItems/{id}            ← { userId, kind, status, remindAt, title, why,
 assistantDays/{uid}_{date}     ← "today is planned", claimed in a transaction
 ```
 
-**The bell's list starts with the person's unfinished tasks** (on request), one
-group at a time: **Due today**, and only when every one of those is done **Not
-finished yesterday**, then **Due tomorrow** (`dueWork`). Any status but Done
-counts; the due date is `plan.endDate`; whose it is, is `isMyWork`. They are
-live from every workspace (`subscribeToDueTasks`: an equality and an `in`, no
-index) and a click opens the task editor in place. The badge counts today's or
-yesterday's tasks plus prepared work for anything else — never tomorrow's.
-**The daily plan works on the same group**, and only with all three empty does
-it look at the rest of the open work. Prepared work for a task finished since is
-hidden, and closed by the next plan (`staleItems`).
+**The bell's list starts with the person's unfinished tasks** (on request), in
+three groups, always in this order: **Due today · Not finished yesterday · Due
+tomorrow** (`dueWork`; empty groups are left out). Nothing older, later or
+undated is listed. It first showed one group at a time, which read as
+yesterday's being missing. Any status but Done counts; the due date is
+`plan.endDate`; whose it is, is `isMyWork`. They are live from every workspace
+(`subscribeToDueTasks`: an equality and an `in`, no index) and a click opens the
+task editor in place. The badge counts today's and yesterday's tasks plus
+prepared work for anything else — never tomorrow's.
+**The daily plan works on exactly those tasks**, in that order, and with none it
+prepares nothing: there is no falling back to older work. `normalizePicks` puts
+the AI's answer back into the order. **Prepared work is shown only while its task
+is in the three groups** (`itemStands`), or when the person set its reminder
+themself (`postponed`); the next plan closes the rest as `expired`, which is not
+"already handled", so it may be prepared again.
 
 | Kind | Approve does |
 | --- | --- |

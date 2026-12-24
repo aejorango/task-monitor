@@ -1,8 +1,8 @@
 // src/components/AssistantBell.jsx — the bell at the top of every page, the
 // list behind it, and what happens when something on it is approved.
 //
-// The list starts with the person's unfinished tasks: today's, and once those
-// are done yesterday's, then tomorrow's (`dueWork`). Prepared work comes under it.
+// The list starts with the person's unfinished tasks: today's, then yesterday's,
+// then tomorrow's (`dueWork`). Prepared work for those same tasks comes under it.
 //
 // The pop-up (AssistantDialog) opens by itself when an item reaches its time,
 // one at a time, but never over another dialog, never while somebody is
@@ -11,7 +11,7 @@
 //
 // For the operator only for now, as asked: everybody else gets nothing at all,
 // not even the listener.
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useIsOperator } from '../hooks/useUserProfile';
 import { useSettings } from '../hooks/useSettings';
@@ -190,30 +190,35 @@ function Bell({ planTime, quiet, navigate }) {
     toast.success('Declined.', { undo: () => updateAssistantItem(id, { status: 'pending', declineReason: '' }) });
   };
 
+  // A time the person chose is theirs: it is kept however old the task gets.
+  const chosen = (c) => (c?.remindAt > Date.now() ? { ...c, postponed: true } : c);
+
   const close = (id, changes) => {
     // × is "not now", said once: without the others it would open the next one.
     for (const it of [{ id }, ...waiting]) dismissed.current[it.id] = Date.now() + DISMISS_MS;
     setShown(null);
     if (changes && Object.keys(changes).length) {
-      updateAssistantItem(id, changes).catch((err) => { console.error('[assistant]', err); toast.error('Your changes could not be saved.'); });
+      updateAssistantItem(id, chosen(changes)).catch((err) => { console.error('[assistant]', err); toast.error('Your changes could not be saved.'); });
     }
   };
 
   const planNow = async () => {
     try {
       const n = await a.plan({ asked: true });
-      if (n === 0) toast.info(waiting.length + later.length ? 'Nothing new to add. Decide on what is waiting first.' : 'Nothing needs preparing right now.');
+      if (n === 0 && !due.tasks.length) toast.info('Nothing unfinished is due today, yesterday or tomorrow.');
+      else if (n === 0) toast.info(waiting.length + later.length ? 'Nothing new to add. Decide on what is waiting first.' : 'Nothing needs preparing right now.');
       else if (n) toast.success(`${n} thing${n === 1 ? '' : 's'} prepared.`);
     } catch { /* the panel says why */ }
   };
 
   const count = waiting.length;
   // The badge is what needs attention now: tomorrow's tasks do not, yet.
-  const dueNow = due.group === 'tomorrow' ? 0 : due.tasks.length;
-  const listed = new Set(due.tasks.map((t) => t.id));
-  const badge = dueNow + waiting.filter((i) => !dueNow || !listed.has(i.taskId)).length;
+  const inGroup = (id) => due.groups.find((g) => g.id === id)?.tasks || [];
+  const counted = [...inGroup('today'), ...inGroup('yesterday')];
+  const badge = counted.length + waiting.filter((i) => !counted.some((t) => t.id === i.taskId)).length;
   const badgeLabel = [
-    dueNow && `${dueNow} ${due.group === 'today' ? 'due today' : 'not finished yesterday'}`,
+    inGroup('today').length && `${inGroup('today').length} due today`,
+    inGroup('yesterday').length && `${inGroup('yesterday').length} not finished yesterday`,
     count && `${count} prepared for you`,
   ].filter(Boolean).join(', ');
   const taskRow = (t) => {
@@ -258,15 +263,15 @@ function Bell({ planTime, quiet, navigate }) {
           <div className="as-panel-head">
             <h2 className="as-panel-title">Assistant</h2>
             <InfoTip label="About the assistant">
-              <p>Your unfinished tasks due today. When those are done it shows what was left from yesterday, and after that what is due tomorrow.</p>
+              <p>Your unfinished tasks, in order: due today, left from yesterday, due tomorrow.</p>
               <p>Once a day it also prepares up to five things for them, in the same order: emails, prompts, reports and dates.</p>
               <p>Nothing is sent or started by itself. You approve each one, then press Send in Gmail or Enter in Claude.</p>
             </InfoTip>
             <button type="button" className="btn btn-sm as-plan" onClick={planNow} disabled={a.planning || !a.aiReady || !a.answered}
               aria-label="Plan my day now" title="Plan my day now">{a.planning ? 'Planning…' : 'Plan'}</button>
           </div>
-          {a.dueAnswered && due.note && <p className="as-empty">{due.note}{due.group ? '' : ' Nothing is left from yesterday or due tomorrow.'}</p>}
-          {due.group && <><h3 className="as-group">{due.title}</h3><ul className="as-list">{due.tasks.map(taskRow)}</ul></>}
+          {a.dueAnswered && due.note && <p className="as-empty">{due.note}{due.groups.length ? '' : ' Nothing is left from yesterday or due tomorrow.'}</p>}
+          {due.groups.map((g) => <Fragment key={g.id}><h3 className="as-group">{g.title}</h3><ul className="as-list">{g.tasks.map(taskRow)}</ul></Fragment>)}
           {problem && <p className="as-problem" role="status">{problem}</p>}
           {a.planning && <p className="as-empty" role="status">Reading your tasks and preparing the work. This takes a few minutes.</p>}
           {count > 0 && <><h3 className="as-group">Prepared for you</h3><ul className="as-list">{waiting.map((i) => row(i))}</ul></>}
@@ -284,9 +289,9 @@ function Bell({ planTime, quiet, navigate }) {
         <AssistantDialog
           key={item.id} item={item} waiting={count} now={now} aiReady={a.aiReady}
           onApprove={approve}
-          onSave={async (c) => { if (Object.keys(c).length) await write(item.id, c, 'Could not save that. Please try again.'); if (c.remindAt > Date.now()) { setShown(null); toast.success(`Reminder set: ${whenLabel(c.remindAt)}.`); } }}
+          onSave={async (c) => { if (Object.keys(c).length) await write(item.id, chosen(c), 'Could not save that. Please try again.'); if (c.remindAt > Date.now()) { setShown(null); toast.success(`Reminder set: ${whenLabel(c.remindAt)}.`); } }}
           onDecline={decline}
-          onLater={async (at, c) => { await write(item.id, { ...c, remindAt: at }, 'Could not move it. Please try again.'); setShown(null); toast.success(`Reminder set: ${whenLabel(at)}.`); }}
+          onLater={async (at, c) => { await write(item.id, chosen({ ...c, remindAt: at }), 'Could not move it. Please try again.'); setShown(null); toast.success(`Reminder set: ${whenLabel(at)}.`); }}
           onRewrite={async (it, how) => {
             try { return await rewriteDraft(it, how); }
             catch (err) { console.error('[assistant]', err); throw plainError(describeAiFailure(err, 'The AI could not change it just now. Your text is as it was.', { isOperator: true }).message, err); }

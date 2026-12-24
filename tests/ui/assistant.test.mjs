@@ -98,9 +98,10 @@ test('the bell is on every page, for the operator only, and the phone has none y
 
 test('the due tasks are at the top of the list, live, and open in place', () => {
   const bell = read('src', 'components', 'AssistantBell.jsx');
-  assert.ok(bell.indexOf('due.tasks.map(taskRow)') < bell.indexOf('Prepared for you</h3>'), 'tasks first, prepared work under them');
+  assert.ok(bell.indexOf('due.groups.map(') < bell.indexOf('Prepared for you</h3>'), 'tasks first, prepared work under them');
   assert.match(bell, /displayStatus\(t, blocked,/, 'the one rule for what a status says');
   assert.match(bell, /<TaskEditor task=\{editing\}/);
+  assert.equal(bell.match(/chosen\((?:c|changes|\{ \.\.\.c, remindAt: at \})\)/g).length, 3, 'a time the person set is marked as theirs, every way it can be set');
   const hook = read('src', 'hooks', 'useAssistant.js');
   assert.match(hook, /subscribeToDueTasks\(wsKey\.split\(','\), dueDates\(today\)/, 'every workspace, not only the active one');
 });
