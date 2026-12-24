@@ -91,6 +91,7 @@ export const AI_FALLBACK_MESSAGE = 'The AI could not answer just now. Try again 
 /** Sentence per failure code. Nothing here names a command, a host or a vendor. */
 const AI_MESSAGE_BY_CODE = {
   'bridge-unreachable': 'The AI is not connected right now. Try again in a moment — if it keeps happening, ask whoever set this up.',
+  'claude-signed-out':  'The AI is signed out on the computer it runs on. It works again once somebody signs in there.',
   'no-api-key':         'AI is not set up for this account yet. Ask an administrator to turn it on.',
   'ai-not-configured':  'AI is not set up for this account yet. Ask an administrator to turn it on.',
   'ai-denied':          'You do not have access to AI here. Ask an administrator.',

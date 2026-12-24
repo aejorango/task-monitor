@@ -300,6 +300,38 @@ export function parseCliResult(out) {
   };
 }
 
+/**
+ * Why the CLI failed, in its own words. With `--output-format json` the reason
+ * is in stdout's `result`, while stderr carries warnings that have nothing to
+ * do with it: reading stderr first is how "signed out" was reported as a
+ * complaint about stdin.
+ */
+export function cliFailureText(out, err) {
+  try {
+    const { result } = JSON.parse(String(out).trim());
+    if (result) return String(result).slice(0, 400);
+  } catch { /* not JSON: an older CLI, or it died before answering */ }
+  return (String(out).trim() || String(err).trim()).slice(0, 400);
+}
+
+/** Installed, but nobody is signed in: the one failure the person can fix in a minute. */
+export function isSignedOut(text) {
+  return /not logged in|failed to authenticate|oauth (session|token)[^.]*expired|please run \/login/i.test(String(text || ''));
+}
+
+export const SIGNED_OUT = 'claude-signed-out';
+export const SIGN_IN_HINT =
+  'Claude is signed out on this computer. In Terminal, run `claude auth login --claudeai`, finish in the browser, then try again.';
+
+/** true / false, or null when this CLI cannot say. Spawns; never call it per request. */
+export function claudeSignedIn() {
+  try {
+    const r = spawnSync(cliBin(), ['auth', 'status'], { timeout: 8000, encoding: 'utf8' });
+    const { loggedIn } = JSON.parse(String(r.stdout || ''));
+    return typeof loggedIn === 'boolean' ? loggedIn : null;
+  } catch { return null; }
+}
+
 function callClaudeCode(system, userPrompt, { web = false } = {}) {
   return new Promise((resolve, reject) => {
     const timeout = web ? CLI_WEB_TIMEOUT_MS : CLI_TIMEOUT_MS;
@@ -307,6 +339,8 @@ function callClaudeCode(system, userPrompt, { web = false } = {}) {
     try {
       child = spawn(cliBin(), claudeCliArgs(system, userPrompt, { web }), {
         timeout,
+        // Nothing is piped in. Left open, the CLI waits three seconds for it.
+        stdio: ['ignore', 'pipe', 'pipe'],
         // TASK_MONITOR_NO_DRAFT: the app's own quick questions to the CLI are
         // not work anybody did, so the Task Monitor session hook skips them.
         env: { ...process.env, TASK_MONITOR_NO_DRAFT: '1' },
@@ -325,7 +359,7 @@ function callClaudeCode(system, userPrompt, { web = false } = {}) {
       if (code !== 0) {
         return reject(new Error(signal
           ? `Claude Code CLI timed out after ${Math.round(timeout / 1000)}s (killed with ${signal}).`
-          : `Claude Code CLI exited ${code}: ${(err || out).slice(0, 400)}`));
+          : `Claude Code CLI exited ${code}: ${cliFailureText(out, err)}`));
       }
       try { resolve(parseCliResult(out)); } catch (e) { reject(e); }
     });
@@ -418,7 +452,7 @@ export async function askAI(system, userPrompt, { meta = {}, web = false, maxTok
   let grounding = null;
   let groundingFailure = null;
 
-  const finish = (text, prov, usage, degraded) => {
+  const finish = (text, prov, usage, degraded, extra = {}) => {
     const ms = Date.now() - started;
     const why = degraded || groundingFailure || undefined;
     recordAiCall({
@@ -434,6 +468,7 @@ export async function askAI(system, userPrompt, { meta = {}, web = false, maxTok
       text, provider: prov, usage: usage || null, ms,
       grounding,
       ...(why ? { degraded: true, reason: why } : {}),
+      ...extra,
     };
   };
 
@@ -477,6 +512,11 @@ export async function askAI(system, userPrompt, { meta = {}, web = false, maxTok
         return finish(text, 'api (fallback)', usage,
           `The Claude Code CLI failed (${err.message}) — used the Anthropic API key instead.` +
           (web ? ` ${WEB_UNAVAILABLE('api')}` : ''));
+      }
+      if (isSignedOut(err.message)) {
+        return finish(mockReply(system, userPrompt), 'mock (fallback)', null,
+          'The AI is signed out, so this is placeholder text rather than a real answer.',
+          { code: SIGNED_OUT, operatorHint: SIGN_IN_HINT });
       }
       return finish(
         `${mockReply(system, userPrompt)}\n\n[claude-code error: ${err.message}]`,

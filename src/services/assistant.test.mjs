@@ -51,6 +51,18 @@ test('a pick becomes an item with its task, its project and a time today', () =>
   assert.equal(remindAtFor('09:00', NOW, 2), NOW.getTime() + 60 * 60_000, 'a time that has passed is spread out from now');
 });
 
+test('a plan made late waits for the morning, still spread out', () => {
+  const at = (ms) => { const d = new Date(ms); return `${d.getDate()} ${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`; };
+  const night = new Date(2026, 11, 24, 22, 11);
+  assert.deepEqual([0, 1, 4].map((s) => at(remindAtFor('09:00', night, s))), ['25 9:00', '25 9:30', '25 11:00']);
+  // Past midnight before the reminder is due: that is still this coming morning.
+  assert.equal(at(remindAtFor('', new Date(2026, 11, 24, 23, 45), 1)), '25 9:30');
+  assert.equal(at(remindAtFor('', new Date(2026, 11, 25, 1, 0), 0)), '25 9:00');
+  assert.equal(at(remindAtFor('21:30', NOW, 0)), '25 9:00', 'the AI asked for the evening');
+  assert.equal(at(remindAtFor('', new Date(2026, 11, 31, 21, 0), 0)), '1 9:00', 'over the end of the year');
+  assert.equal(at(remindAtFor('', new Date(2026, 11, 24, 19, 0), 1)), '24 19:30', 'early evening is still today');
+});
+
 test('what cannot be used is dropped, not repaired', () => {
   const bad = [
     pick({ kind: 'invoice' }), pick({ kind: 'constructor' }), pick({ taskId: 'nope' }),

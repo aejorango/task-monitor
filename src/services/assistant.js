@@ -166,14 +166,24 @@ export function resolveEmail(to, { people = [], task = null } = {}) {
   return written.find((e) => e.toLowerCase() === want) || '';
 }
 
-/** "HH:MM" today as a moment; a time that has passed, or is no time, becomes now + `slot` half hours. */
+/** No reminder from 8 PM until 6 AM: it waits for the next morning at nine. */
+export const EVENING = 20;
+export const DAWN = 6;
+export const MORNING = 9;
+
+/**
+ * "HH:MM" today as a moment; a time that has passed, or is no time, becomes
+ * now + `slot` half hours. A plan made late would then remind at midnight, so
+ * what falls in the night moves to the morning, still half an hour apart.
+ */
 export function remindAtFor(time, now = new Date(), slot = 0) {
   const m = HHMM.exec(clean(time, 5));
-  if (m) {
-    const at = new Date(now.getFullYear(), now.getMonth(), now.getDate(), Number(m[1]), Number(m[2]));
-    if (at.getTime() >= now.getTime()) return at.getTime();
-  }
-  return now.getTime() + slot * 30 * 60_000;
+  const asked = m && new Date(now.getFullYear(), now.getMonth(), now.getDate(), Number(m[1]), Number(m[2]));
+  const at = asked && asked >= now ? asked : new Date(now.getTime() + slot * 30 * 60_000);
+  const hour = at.getHours();
+  if (hour >= DAWN && hour < EVENING) return at.getTime();
+  const day = at.getDate() + (hour >= EVENING ? 1 : 0);
+  return new Date(at.getFullYear(), at.getMonth(), day, MORNING, slot * 30).getTime();
 }
 
 /**

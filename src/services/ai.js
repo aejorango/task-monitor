@@ -607,6 +607,7 @@ export async function askAIJson(system, userPrompt, opts = {}) {
   if (String(first.provider).startsWith('mock')) {
     // `reason` describes stand-in text, and nobody is shown any here: this throws.
     const e = new Error('The AI did not answer just now. Please try again in a moment.');
+    e.code = first.code;
     e.detail = first.operatorHint || first.reason || 'No AI provider is connected.';
     throw e;
   }

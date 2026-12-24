@@ -3,7 +3,7 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { claudeCliArgs, parseCliResult, extractJson, WEB_TOOLS } from './ai.mjs';
+import { claudeCliArgs, cliFailureText, extractJson, isSignedOut, parseCliResult, WEB_TOOLS } from './ai.mjs';
 
 const valueAfter = (args, flag) => args[args.indexOf(flag) + 1];
 
@@ -64,6 +64,24 @@ test('repeated denials of the same tool are de-duplicated', () => {
 test('is_error: true throws with the result as the message', () => {
   const out = JSON.stringify({ is_error: true, result: 'credit balance too low' });
   assert.throws(() => parseCliResult(out), /credit balance too low/);
+});
+
+test('REGRESSION: a failure is told in the CLI’s words, not in a warning about stdin', () => {
+  const warning = 'Warning: no stdin data received in 3s, proceeding without it.';
+  const out = JSON.stringify({ is_error: true, result: 'Failed to authenticate: OAuth session expired and could not be refreshed' });
+  assert.match(cliFailureText(out, warning), /^Failed to authenticate/);
+  assert.equal(cliFailureText('', 'segfault'), 'segfault');
+  assert.equal(cliFailureText('plain text', warning), 'plain text');
+});
+
+test('signed out is told apart from every other failure', () => {
+  for (const text of ['Failed to authenticate: OAuth session expired and could not be refreshed',
+    'Not logged in · Please run /login', 'Claude Code CLI exited 1: OAuth token has expired']) {
+    assert.equal(isSignedOut(text), true, text);
+  }
+  for (const text of ['credit balance too low', 'Claude Code CLI timed out after 120s', 'rate limit', '', null]) {
+    assert.equal(isSignedOut(text), false, String(text));
+  }
 });
 
 test('a clean result parses, trims, and reports $0 (subscription-billed)', () => {

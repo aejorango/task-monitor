@@ -13,7 +13,7 @@
 
 import http from 'node:http';
 import {
-  askAI, askAIJson, detectProvider, recheckProvider,
+  askAI, askAIJson, claudeSignedIn, detectProvider, recheckProvider,
   aiSettings, setAiSettings, getUsage, cliVersion, providerLabel, PROVIDERS,
   bridgeToken, bridgeTokenFile, bridgeTokenFileShort, publicAiSettings,
   requiresToken, tokenMatches,
@@ -318,6 +318,11 @@ server.listen(PORT, HOST, () => {
   if (mode === 'mock') {
     console.log('  → Install and log in:  npm i -g @anthropic-ai/claude-code && claude');
     console.log('  → Or export ANTHROPIC_API_KEY, then POST /ai/recheck.');
+  }
+  // Installed is not signed in, and the line above only knows the first.
+  if (mode === 'claude-code' && claudeSignedIn() === false) {
+    console.log('  ⚠ Claude is SIGNED OUT, so nothing can be answered yet.');
+    console.log('  → Sign in:  claude auth login --claudeai   (no need to restart this)');
   }
   console.log(`Allowed origins: ${ALLOW_ANY ? '(any — TM_BRIDGE_ORIGINS=*)' : [...ORIGINS].join(', ')}`);
   console.log('');

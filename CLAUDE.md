@@ -949,6 +949,12 @@ and `generateClaudePromptFull`.
   and the role in `--system-prompt` (not prefixed to the user prompt). Dropping
   any of these turns a 280-token question into a 99,000-token one and lets the
   operator's own MCP servers editorialise in the answer.
+- **Installed is not signed in.** `claude --version` succeeds either way, so the
+  bridge says at startup when nobody is signed in, and a call that fails for
+  that reason carries `code: 'claude-signed-out'` and the command that fixes it
+  as `operatorHint`. The reason is in stdout's JSON; stderr is only warnings
+  (`cliFailureText`). The CLI is spawned with stdin **ignored**, or it waits
+  three seconds for input on every call.
 - **A denied tool exits 0.** `parseCliResult` throws on non-empty
   `permission_denials` — the model's apology must never be stored as an answer.
 - **Web access** is a provider capability: pass `{ web: true }` to `askAI`. Only
@@ -1096,6 +1102,11 @@ in one commit with the item) or **Close**. Things that are load-bearing:
   claim older than ten minutes was a closed tab and may be taken over.
   `assistantDays` is readable by ID, because the first read is of a document
   that does not exist and so has no owner for a rule to check.
+- **Nothing reminds at night.** A moment from 8 PM until 6 AM moves to nine the
+  next morning (`remindAtFor`), half an hour apart; a plan made late used to
+  remind at 12:11 AM.
+- **The bell gives a failure with its fix** (`describeAiFailure(…, { isOperator:
+  true })`), because only an operator has one.
 - **Focus opens on ×, never on Approve**, and the pop-up never opens over
   another dialog, over somebody typing, or in quiet hours.
 - `window.open` and the link click happen **inside the click**, before any

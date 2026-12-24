@@ -3,8 +3,8 @@
 //
 // The pop-up (AssistantDialog) opens by itself when an item reaches its time,
 // one at a time, but never over another dialog, never while somebody is
-// typing, and never in quiet hours. Closing it leaves the item in the bell and
-// keeps the pop-up away from it for half an hour.
+// typing, and never in quiet hours. Closing it leaves everything in the bell and
+// keeps the pop-up away for half an hour.
 //
 // For the operator only for now, as asked: everybody else gets nothing at all,
 // not even the listener.
@@ -181,7 +181,8 @@ function Bell({ planTime, quiet, navigate }) {
   };
 
   const close = (id, changes) => {
-    dismissed.current[id] = Date.now() + DISMISS_MS;
+    // × is "not now", said once: without the others it would open the next one.
+    for (const it of [{ id }, ...waiting]) dismissed.current[it.id] = Date.now() + DISMISS_MS;
     setShown(null);
     if (changes && Object.keys(changes).length) {
       updateAssistantItem(id, changes).catch((err) => { console.error('[assistant]', err); toast.error('Your changes could not be saved.'); });
@@ -206,9 +207,10 @@ function Bell({ planTime, quiet, navigate }) {
     </li>
   );
 
+  // Only an operator is ever here, so a failure is told with its fix.
   let problem = '';
   if (a.listError) problem = isPermissionDenied(a.listError) ? NOT_ENABLED : 'Could not load your list. Trying again.';
-  else if (a.planError) problem = isPermissionDenied(a.planError) ? NOT_ENABLED : describeAiFailure(a.planError, 'The plan could not be made just now.').message;
+  else if (a.planError) problem = isPermissionDenied(a.planError) ? NOT_ENABLED : describeAiFailure(a.planError, 'The plan could not be made just now.', { isOperator: true }).message;
   else if (!a.aiReady) problem = 'The AI is not connected, so nothing new can be prepared.';
 
   return (
@@ -251,7 +253,7 @@ function Bell({ planTime, quiet, navigate }) {
           onLater={async (at, c) => { await write(item.id, { ...c, remindAt: at }, 'Could not move it. Please try again.'); setShown(null); toast.success(`Reminder set: ${whenLabel(at)}.`); }}
           onRewrite={async (it, how) => {
             try { return await rewriteDraft(it, how); }
-            catch (err) { console.error('[assistant]', err); throw plainError(describeAiFailure(err, 'The AI could not change it just now. Your text is as it was.').message, err); }
+            catch (err) { console.error('[assistant]', err); throw plainError(describeAiFailure(err, 'The AI could not change it just now. Your text is as it was.', { isOperator: true }).message, err); }
           }}
           onOpenTask={(c) => { close(item.id, c); goToTask({ id: item.taskId, projectId: item.projectId }, navigate, { delay: 300 }); }}
           onClose={(c) => close(item.id, c)}

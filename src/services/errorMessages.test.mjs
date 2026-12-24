@@ -146,7 +146,7 @@ test('nothing thrown at all still gets a sentence', () => {
 });
 
 test('every sentence the module can produce passes its own guard', () => {
-  const codes = ['bridge-unreachable', 'ai-not-configured', 'ai-denied', 'ai-busy',
+  const codes = ['bridge-unreachable', 'claude-signed-out', 'ai-not-configured', 'ai-denied', 'ai-busy',
     'ai-timeout', 'ai-offline', 'ai-unavailable', 'ai-refused'];
   for (const code of codes) {
     const { message } = describeAiFailure({ code, message: 'internal' });
@@ -154,6 +154,15 @@ test('every sentence the module can produce passes its own guard', () => {
     assert.ok(/[.!]$/.test(message), `${code} must be a sentence`);
   }
   assert.ok(isPlainUserMessage(AI_FALLBACK_MESSAGE));
+});
+
+test('signed out: the operator gets the command, anybody else gets a sentence', () => {
+  const err = Object.assign(new Error('The AI did not answer just now. Please try again in a moment.'),
+    { code: 'claude-signed-out', detail: 'Claude is signed out on this computer. In Terminal, run `claude auth login --claudeai`.' });
+  assert.match(describeAiFailure(err, 'x', { isOperator: true }).message, /claude auth login/);
+  const other = describeAiFailure(err, 'x').message;
+  assert.match(other, /signed out/);
+  assert.doesNotMatch(other, /claude/i);
 });
 
 test('the guard catches exactly the things the bug put on screen', () => {

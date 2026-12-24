@@ -109,6 +109,7 @@ test('it never opens over another dialog, over somebody typing, or in quiet hour
   assert.match(bell, /querySelector\('\.modal-backdrop, \.celebrate-backdrop'\)/);
   assert.match(bell, /INPUT\|TEXTAREA\|SELECT/);
   assert.match(bell, /isQuietNow\(quiet/);
+  assert.match(bell, /for \(const it of \[\{ id \}, \.\.\.waiting\]\) dismissed/, '× puts off everything waiting, not just this one');
   // …and the question it asks opens above it, not behind it.
   assert.match(read('src', 'App.css'), /\.modal-backdrop:has\(> \.as-dialog\) \{ z-index: 95; \}/);
 });

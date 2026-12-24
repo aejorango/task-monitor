@@ -44,6 +44,11 @@ export async function rewriteDraft(item, instruction) {
   }
   const out = await askAI(system, user, { maxTokens: 1600, meta });
   const body = String(out.text || '').trim();
-  if (out.degraded || !body) throw new Error('The AI could not change it just now. Your text is as it was.');
+  if (out.degraded || !body) {
+    const e = new Error('The AI could not change it just now. Your text is as it was.');
+    e.code = out.code;
+    e.detail = out.operatorHint;
+    throw e;
+  }
   return { body };
 }
