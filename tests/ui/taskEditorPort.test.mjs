@@ -162,3 +162,18 @@ test('the next step is read off the Swimlane’s own connections, and each one o
   assert.match(src, /if \(next\) onOpenTask\(next\.id\);/, '↑ ↓ move in place too');
   assert.match(src, /nothing is connected after this task/);
 });
+
+test('every page that opens the editor hands it the projects', () => {
+  // The editor looks its project up on the first render, so a page that forgets
+  // them does not draw an empty menu: the whole app stops. My week did.
+  const dir = path.join(root, 'src');
+  const files = fs.readdirSync(dir, { recursive: true }).filter((f) => String(f).endsWith('.jsx'));
+  let seen = 0;
+  for (const f of files) {
+    for (const [tag] of fs.readFileSync(path.join(dir, f), 'utf8').matchAll(/<TaskEditor\b[\s\S]*?\/>/g)) {
+      seen += 1;
+      assert.match(tag, /projects=/, `${f} opens the task editor without its projects`);
+    }
+  }
+  assert.ok(seen > 10, 'the search still finds the pages');
+});

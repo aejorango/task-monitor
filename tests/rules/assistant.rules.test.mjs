@@ -27,6 +27,17 @@ test('the two lists the app reads are allowed, for their owner', async () => {
   await assertFails(getDocs(query(collection(await as(OTHER), 'assistantItems'), where('userId', '==', ACE))));
 });
 
+test('the due tasks of a workspace can be listed by a member, and by nobody else', async () => {
+  await seed(async (db) => {
+    await setDoc(doc(db, 'workspaces/w1'), { members: [ACE], acl: { [ACE]: 'owner' }, createdByUserId: ACE });
+    await setDoc(doc(db, 'tasks/t1'), { userId: ACE, workspaceId: 'w1', status: 'todo', plan: { endDate: '2026-12-24' } });
+  });
+  const due = (db) => getDocs(query(collection(db, 'tasks'), where('workspaceId', '==', 'w1'),
+    where('plan.endDate', 'in', ['2026-12-24', '2026-12-23', '2026-12-25'])));
+  await assertSucceeds(due(await as(ACE)));
+  await assertFails(due(await as(OTHER)));
+});
+
 test('nobody else reads, changes or plants an item', async () => {
   const mine = await as(ACE);
   const theirs = await as(OTHER);

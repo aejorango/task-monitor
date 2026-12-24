@@ -392,6 +392,7 @@ const SUBS = {
   subscribeToActivitiesAcrossWorkspaces: (ids, since) => state.activities.filter((a) => ids.includes(wsOf(a)) && (!since || a.date >= since)),
   subscribeToMyNotifications: () => state.notices,
   subscribeToActivityDrafts: () => state.drafts.filter((d) => d.status === 'pending'),
+  subscribeToDueTasks: (ids, dates) => state.tasks.filter((t) => ids.includes(wsOf(t)) && !t.deleted && dates.includes(t.plan?.endDate)),
   subscribeToAssistantItems: () => state.assistant.filter((i) => ['pending', 'approved'].includes(i.status)),
   subscribeToConnectorDevices: () => state.devices.filter((d) => !d.revoked),
 };

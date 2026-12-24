@@ -2983,6 +2983,26 @@ async function liveRows(name, workspaceIds) {
   const snaps = await Promise.all(workspaceIds.map((id) => getDocs(query(collection(db, name), where('workspaceId', '==', id)))));
   return snaps.flatMap((s) => s.docs.map((d) => ({ id: d.id, ...d.data() }))).filter((x) => !x.deleted && !x.archived);
 }
+/**
+ * Every task due on one of these days, live, one listener per workspace. An
+ * equality and an `in`, so it needs no index and downloads a few rows rather
+ * than a workspace. Whose they are is decided after: a task handed to nobody
+ * belongs to whoever created it, and no single query can ask for both.
+ */
+export function subscribeToDueTasks(workspaceIds, dates, callback, onError) {
+  const byWs = {};
+  const failed = listenerError('dueTasks', () => {});
+  const unsubs = workspaceIds.map((ws) => onSnapshot(
+    query(tasksRef, where('workspaceId', '==', ws), where('plan.endDate', 'in', dates)),
+    (snap) => {
+      byWs[ws] = snap.docs.map((d) => ({ id: d.id, ...d.data() })).filter((t) => !t.deleted && !t.archived);
+      if (Object.keys(byWs).length === workspaceIds.length) callback(Object.values(byWs).flat());
+    },
+    (err) => { failed(err); onError?.(err); },
+  ));
+  return () => unsubs.forEach((u) => u());
+}
+
 export async function getAssistantContext(workspaceIds) {
   const [tasks, projects, goals] = await Promise.all(['tasks', 'projects', 'goals'].map((n) => liveRows(n, workspaceIds)));
   return { tasks, projects, goals };

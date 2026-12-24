@@ -16,7 +16,7 @@ import {
   DndContext, DragOverlay, KeyboardSensor, PointerSensor,
   useDraggable, useDroppable, useSensor, useSensors,
 } from '@dnd-kit/core';
-import { useMyTasksAcrossWorkspaces } from '../hooks/useTasks';
+import { useAllWorkspaceProjects, useMyTasksAcrossWorkspaces } from '../hooks/useTasks';
 import { useMyWeek } from '../hooks/useMyWeek';
 import { useSettings } from '../hooks/useSettings';
 import { todayLocal } from '../services/firebase';
@@ -32,6 +32,7 @@ export default function WeekPanel() {
   const { tasks, loading, userId, workspaces } = useMyTasksAcrossWorkspaces();
   const { settings } = useSettings();
   const toast = useToast();
+  const { projects } = useAllWorkspaceProjects(); // the week mixes workspaces, so the editor needs them all
   const [editing, setEditing] = useState(null);
 
   const { week, offset, goToWeek, dragging, onDragStart, onDragEnd, onDragCancel } =
@@ -96,7 +97,7 @@ export default function WeekPanel() {
         </DndContext>
       )}
 
-      {editing && <TaskEditor task={editing} onClose={() => setEditing(null)} />}
+      {editing && <TaskEditor task={editing} projects={projects} onClose={() => setEditing(null)} />}
     </section>
   );
 }

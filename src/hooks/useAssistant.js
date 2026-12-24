@@ -8,16 +8,16 @@
 //
 // Mounted once, by components/AssistantBell.jsx.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useAuth } from './useTasks';
+import { useAllWorkspaceProjects, useAuth } from './useTasks';
 import { getActiveWorkspaceId, useWorkspaces } from './useWorkspace';
 import { useAiStatus } from './useAiStatus';
 import {
   addAssistantItem, claimAssistantDay, finishAssistantDay, getAssistantContext, getAssistantItems,
-  releaseAssistantDay, subscribeToAssistantItems, todayLocal,
+  releaseAssistantDay, subscribeToAssistantItems, subscribeToDueTasks, todayLocal, updateAssistantItem,
 } from '../services/firebase';
 import { addDaysISO } from '../services/recurrence';
 import { subscribeWithRetry } from '../services/claudeConnector';
-import { MAX_ITEMS, isMyWork, isPlanTime } from '../services/assistant';
+import { MAX_ITEMS, dueDates, dueWork, isMyWork, isPlanTime, isoDay, staleItems } from '../services/assistant';
 import { pickWork, writeDraft } from '../services/assistantAi';
 
 const TICK_MS = 30_000;
@@ -47,6 +47,24 @@ export function useAssistant({ planTime }) {
     return () => clearInterval(id);
   }, []);
 
+  // The tasks due today, yesterday and tomorrow, live: one ticked off anywhere
+  // leaves the bell by itself. Keyed on the day, so midnight turns the page.
+  const today = isoDay(new Date(now));
+  const wsKey = workspaces.map((w) => w.id).sort().join(',');
+  const [dueRows, setDueRows] = useState(null);  // null = not answered yet
+  useEffect(() => {
+    if (!userId || !wsKey) return undefined;
+    return subscribeWithRetry((onData, onError) => subscribeToDueTasks(wsKey.split(','), dueDates(today), onData, onError), setDueRows);
+  }, [userId, wsKey, today]);
+  const due = useMemo(() => dueWork(dueRows || [], userId, today), [dueRows, userId, today]);
+  const { projects } = useAllWorkspaceProjects();
+  const projectNames = useMemo(() => Object.fromEntries(projects.map((p) => [p.id, p.name])), [projects]);
+  // Prepared work for a task finished meanwhile is not shown; the next plan closes it.
+  const shownItems = useMemo(() => {
+    const done = new Set((dueRows || []).filter((t) => t.status === 'done').map((t) => t.id));
+    return (items || []).filter((i) => i.status !== 'pending' || !done.has(i.taskId));
+  }, [items, dueRows]);
+
   // Everybody I share a workspace with. Names go to the AI; addresses stay here.
   const { people, me } = useMemo(() => {
     const byUid = {};
@@ -74,18 +92,23 @@ export function useAssistant({ planTime }) {
       setPlanning(true);
       setPlanError(null);
       const cur = live.current;
-      const room = MAX_ITEMS - (cur.items || []).filter((i) => i.status === 'pending').length;
+      const at = new Date();
+      const week = Array.from({ length: 7 }, (_, i) => addDaysISO(date, -i));
+      const [ctx, recent] = await Promise.all([
+        getAssistantContext(cur.workspaces.map((w) => w.id)), getAssistantItems(userId, week),
+      ]);
+      const stale = staleItems(cur.items || [], ctx.tasks);
+      await Promise.all(stale.map((i) => updateAssistantItem(i.id, { status: 'done' })));
+      const room = MAX_ITEMS - (cur.items || []).filter((i) => i.status === 'pending').length + stale.length;
       let added = 0;
       if (room > 0) {
-        const at = new Date();
-        const week = Array.from({ length: 7 }, (_, i) => addDaysISO(date, -i));
-        const [ctx, recent] = await Promise.all([
-          getAssistantContext(cur.workspaces.map((w) => w.id)), getAssistantItems(userId, week),
-        ]);
-        const tasks = ctx.tasks.filter((t) => isMyWork(t, userId));
+        // The same order as the list in the bell. Only with nothing in any of
+        // the three groups does it look at the rest of the open work.
+        const now3 = dueWork(ctx.tasks, userId, date);
+        const tasks = now3.group ? now3.tasks : ctx.tasks.filter((t) => isMyWork(t, userId));
         const projectsById = Object.fromEntries(ctx.projects.map((p) => [p.id, p]));
         const picks = tasks.length || ctx.goals.length ? await pickWork({
-          tasks, projectsById, goals: ctx.goals, recent, now: at, room, me: cur.me,
+          tasks, focus: now3.group, projectsById, goals: ctx.goals, recent, now: at, room, me: cur.me,
           people: cur.people.map((p) => p.name), directory: cur.people, fallbackWorkspaceId: getActiveWorkspaceId(),
         }) : [];
         for (const item of picks) {
@@ -123,5 +146,5 @@ export function useAssistant({ planTime }) {
     Promise.resolve().then(() => plan()).catch((err) => console.warn('[assistant] plan failed:', err));
   }, [aiReady, answered, workspaces.length, planTime, now, plan]);
 
-  return { userId, items: items || [], answered, listError, planning, planError, plan, aiReady, now, people };
+  return { userId, items: shownItems, due, dueAnswered: dueRows !== null, projects, projectNames, answered, listError, planning, planError, plan, aiReady, now, people };
 }

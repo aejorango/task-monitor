@@ -96,6 +96,15 @@ test('the bell is on every page, for the operator only, and the phone has none y
   assert.match(read('src', 'components', 'SettingsView.jsx'), /show\('assistant'\) && isSuperadmin/);
 });
 
+test('the due tasks are at the top of the list, live, and open in place', () => {
+  const bell = read('src', 'components', 'AssistantBell.jsx');
+  assert.ok(bell.indexOf('due.tasks.map(taskRow)') < bell.indexOf('Prepared for you</h3>'), 'tasks first, prepared work under them');
+  assert.match(bell, /displayStatus\(t, blocked,/, 'the one rule for what a status says');
+  assert.match(bell, /<TaskEditor task=\{editing\}/);
+  const hook = read('src', 'hooks', 'useAssistant.js');
+  assert.match(hook, /subscribeToDueTasks\(wsKey\.split\(','\), dueDates\(today\)/, 'every workspace, not only the active one');
+});
+
 test('nothing leaves by itself: the app opens Gmail and Claude, it never sends', () => {
   const all = ['components/AssistantBell.jsx', 'hooks/useAssistant.js', 'services/assistant.js', 'services/assistantAi.js']
     .map((f) => read('src', ...f.split('/'))).join('\n');

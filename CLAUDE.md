@@ -1080,6 +1080,17 @@ assistantItems/{id}            ← { userId, kind, status, remindAt, title, why,
 assistantDays/{uid}_{date}     ← "today is planned", claimed in a transaction
 ```
 
+**The bell's list starts with the person's unfinished tasks** (on request), one
+group at a time: **Due today**, and only when every one of those is done **Not
+finished yesterday**, then **Due tomorrow** (`dueWork`). Any status but Done
+counts; the due date is `plan.endDate`; whose it is, is `isMyWork`. They are
+live from every workspace (`subscribeToDueTasks`: an equality and an `in`, no
+index) and a click opens the task editor in place. The badge counts today's or
+yesterday's tasks plus prepared work for anything else — never tomorrow's.
+**The daily plan works on the same group**, and only with all three empty does
+it look at the rest of the open work. Prepared work for a task finished since is
+hidden, and closed by the next plan (`staleItems`).
+
 | Kind | Approve does |
 | --- | --- |
 | `email` | opens Gmail's compose window filled in; the person presses Send |

@@ -398,8 +398,9 @@ export default function SettingsView({ section = 'preferences' }) {
         <section id="settings-assistant" className="review-section htu-section">
           <h2 className="review-h2-accent">Assistant</h2>
           <p className="muted small" style={{ marginTop: 0 }}>
-            Once a day it reads your open tasks and goals and prepares up to five things for you:
-            emails, prompts, reports and dates. They wait in the bell until you approve, change or decline them.
+            The bell lists your unfinished tasks: due today, then left from yesterday, then due tomorrow.
+            Once a day it also prepares up to five things for them: emails, prompts, reports and dates.
+            They wait in the bell until you approve, change or decline them.
           </p>
           <AssistantSettings settings={settings} update={update} />
         </section>

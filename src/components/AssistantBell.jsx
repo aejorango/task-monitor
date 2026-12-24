@@ -1,6 +1,9 @@
 // src/components/AssistantBell.jsx — the bell at the top of every page, the
 // list behind it, and what happens when something on it is approved.
 //
+// The list starts with the person's unfinished tasks: today's, and once those
+// are done yesterday's, then tomorrow's (`dueWork`). Prepared work comes under it.
+//
 // The pop-up (AssistantDialog) opens by itself when an item reaches its time,
 // one at a time, but never over another dialog, never while somebody is
 // typing, and never in quiet hours. Closing it leaves everything in the bell and
@@ -8,16 +11,18 @@
 //
 // For the operator only for now, as asked: everybody else gets nothing at all,
 // not even the listener.
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useIsOperator } from '../hooks/useUserProfile';
 import { useSettings } from '../hooks/useSettings';
 import { useAssistant } from '../hooks/useAssistant';
+import { useAllActivities } from '../hooks/useTasks';
 import { getNotificationPermission } from '../hooks/useNotifications';
 import {
   applyAssistantSchedule, getReportData, getTaskOnce, logAssistantItem, todayLocal, updateAssistantItem,
 } from '../services/firebase';
 import {
-  DEFAULT_ASSISTANT, KINDS, claudeLink, gmailLink, schedulePlan, splitItems, whenLabel,
+  DEFAULT_ASSISTANT, KINDS, claudeLink, gmailLink, isoDay, schedulePlan, splitItems, whenLabel,
 } from '../services/assistant';
 import { rewriteDraft } from '../services/assistantAi';
 import { buildDigest } from '../services/askAiCore';
@@ -28,7 +33,9 @@ import { isQuietNow } from '../services/dueAlerts';
 import { friendlyError, isPermissionDenied, plainError, plainText } from '../services/access';
 import { describeAiFailure } from '../services/errorMessages';
 import { goToTask } from '../services/openTask';
+import { blockedTaskIds, displayStatus } from '../services/boardScope';
 import AssistantDialog from './AssistantDialog';
+import TaskEditor from './TaskEditor';
 import { useDialog } from './Dialog';
 import { useToast } from './Toast';
 import Icon from './Icon';
@@ -61,7 +68,10 @@ function Bell({ planTime, quiet, navigate }) {
   const toast = useToast();
   const ask = useDialog();
   const a = useAssistant({ planTime });
-  const { items, now, userId } = a;
+  const { items, now, userId, due } = a;
+  const { activities } = useAllActivities();
+  const blocked = useMemo(() => blockedTaskIds(activities), [activities]);
+  const [editing, setEditing] = useState(null);   // a task opened from the list
   const { waiting, later, started } = splitItems(items, now);
 
   const [open, setOpen] = useState(false);
@@ -198,6 +208,28 @@ function Bell({ planTime, quiet, navigate }) {
   };
 
   const count = waiting.length;
+  // The badge is what needs attention now: tomorrow's tasks do not, yet.
+  const dueNow = due.group === 'tomorrow' ? 0 : due.tasks.length;
+  const listed = new Set(due.tasks.map((t) => t.id));
+  const badge = dueNow + waiting.filter((i) => !dueNow || !listed.has(i.taskId)).length;
+  const badgeLabel = [
+    dueNow && `${dueNow} ${due.group === 'today' ? 'due today' : 'not finished yesterday'}`,
+    count && `${count} prepared for you`,
+  ].filter(Boolean).join(', ');
+  const taskRow = (t) => {
+    const st = displayStatus(t, blocked, isoDay(new Date(now)));
+    return (
+      <li key={t.id}>
+        <button type="button" className="as-row" onClick={() => { setOpen(false); setEditing(t); }}>
+          <span className="as-row-title">{t.title}</span>
+          <span className="as-row-meta as-task-meta">
+            <span className={`bx-st st-${st.id}`}>{st.label}</span>
+            {a.projectNames[t.projectId] && <span>{a.projectNames[t.projectId]}</span>}
+          </span>
+        </button>
+      </li>
+    );
+  };
   const row = (it, when) => (
     <li key={it.id}>
       <button type="button" className="as-row" onClick={() => show(it.id)}>
@@ -216,9 +248,9 @@ function Bell({ planTime, quiet, navigate }) {
   return (
     <div className="as-bell" ref={root}>
       <button type="button" className="as-bell-btn" onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-haspopup="dialog"
-        aria-label={count ? `Assistant: ${count} waiting for you` : 'Assistant'} title="Assistant">
+        aria-label={badgeLabel ? `Assistant: ${badgeLabel}` : 'Assistant'} title="Assistant">
         <Icon name="bell" size={20} />
-        {count > 0 && <span className="as-badge" aria-hidden="true">{count}</span>}
+        {badge > 0 && <span className="as-badge" aria-hidden="true">{badge}</span>}
       </button>
 
       {open && (
@@ -226,23 +258,27 @@ function Bell({ planTime, quiet, navigate }) {
           <div className="as-panel-head">
             <h2 className="as-panel-title">Assistant</h2>
             <InfoTip label="About the assistant">
-              <p>Once a day it reads your open tasks and goals, and prepares up to five things that would move them forward.</p>
+              <p>Your unfinished tasks due today. When those are done it shows what was left from yesterday, and after that what is due tomorrow.</p>
+              <p>Once a day it also prepares up to five things for them, in the same order: emails, prompts, reports and dates.</p>
               <p>Nothing is sent or started by itself. You approve each one, then press Send in Gmail or Enter in Claude.</p>
             </InfoTip>
             <button type="button" className="btn btn-sm as-plan" onClick={planNow} disabled={a.planning || !a.aiReady || !a.answered}
               aria-label="Plan my day now" title="Plan my day now">{a.planning ? 'Planning…' : 'Plan'}</button>
           </div>
+          {a.dueAnswered && due.note && <p className="as-empty">{due.note}{due.group ? '' : ' Nothing is left from yesterday or due tomorrow.'}</p>}
+          {due.group && <><h3 className="as-group">{due.title}</h3><ul className="as-list">{due.tasks.map(taskRow)}</ul></>}
           {problem && <p className="as-problem" role="status">{problem}</p>}
           {a.planning && <p className="as-empty" role="status">Reading your tasks and preparing the work. This takes a few minutes.</p>}
-          {count > 0 && <><h3 className="as-group">Waiting for you</h3><ul className="as-list">{waiting.map((i) => row(i))}</ul></>}
-          {later.length > 0 && <><h3 className="as-group">Later</h3><ul className="as-list">{later.map((i) => row(i, whenLabel(i.remindAt, new Date(now))))}</ul></>}
+          {count > 0 && <><h3 className="as-group">Prepared for you</h3><ul className="as-list">{waiting.map((i) => row(i))}</ul></>}
+          {later.length > 0 && <><h3 className="as-group">Prepared for later</h3><ul className="as-list">{later.map((i) => row(i, whenLabel(i.remindAt, new Date(now))))}</ul></>}
           {started.length > 0 && <><h3 className="as-group">Started</h3>
             <ul className="as-list">{started.map((i) => (
               <StartedRow key={i.id} item={i} userId={userId} write={write} copy={copy} />
             ))}</ul></>}
-          {!items.length && !a.planning && a.answered && <p className="as-empty">Nothing is waiting for you.</p>}
         </div>
       )}
+
+      {editing && createPortal(<TaskEditor task={editing} projects={a.projects} onClose={() => setEditing(null)} />, document.body)}
 
       {item && (
         <AssistantDialog

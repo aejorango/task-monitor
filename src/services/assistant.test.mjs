@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  MAX_ITEMS, PLAN_STALE_MS, blockedBecause, canClaimDay, claudeLink, gmailLink, isMyWork, isPlanTime, laterAt,
-  normalizePicks, pickPrompt, readEmail, remindAtFor, resolveEmail, schedulePlan, splitItems, toLocalInput, fromLocalInput,
+  MAX_ITEMS, PLAN_STALE_MS, blockedBecause, canClaimDay, claudeLink, dueDates, dueWork, gmailLink, isMyWork, isPlanTime, laterAt,
+  normalizePicks, pickPrompt, readEmail, remindAtFor, resolveEmail, schedulePlan, splitItems, staleItems, toLocalInput, fromLocalInput,
 } from './assistant.js';
 
 const NOW = new Date(2026, 11, 24, 10, 0);
@@ -26,6 +26,41 @@ test('my work is assigned to me, or created by me and handed to nobody', () => {
   assert.equal(isMyWork(task({ assignedTo: [] }), 'me'), true);
   assert.equal(isMyWork(task({ assignedTo: ['mia'] }), 'me'), false);
   assert.equal(isMyWork(task({ status: 'done' }), 'me'), false);
+});
+
+test('the bell: today first, yesterday once today is done, tomorrow once both are', () => {
+  const T = '2026-12-24';
+  const on = (id, endDate, o) => task({ id, title: id, plan: { endDate }, ...o });
+  const today = [on('a', T), on('b', T, { status: 'doing', priority: 'high' }), on('c', T, { status: 'review' }), on('d', T, { status: 'done' })];
+  const yesterday = [on('y', '2026-12-23', { status: 'doing' }), on('z', '2026-12-23', { status: 'done' })];
+  const tomorrow = [on('m', '2026-12-25')];
+  const others = [on('old', '2026-11-02'), on('mia', T, { assignedTo: ['mia'] }), task({ id: 'undated' })];
+  const all = [...others, ...tomorrow, ...yesterday, ...today];
+  const ids = (w) => [w.group, w.tasks.map((t) => t.id)];
+  assert.deepEqual(ids(dueWork(all, 'me', T)), ['today', ['b', 'a', 'c']], 'every unfinished status, high priority first');
+  const finish = (list) => list.map((t) => ({ ...t, status: 'done' }));
+  const second = dueWork([...others, ...tomorrow, ...yesterday, ...finish(today)], 'me', T);
+  assert.deepEqual(ids(second), ['yesterday', ['y']]);
+  assert.equal(second.note, 'Everything due today is done.');
+  const third = dueWork([...others, ...tomorrow, ...finish(yesterday)], 'me', T);
+  assert.deepEqual(ids(third), ['tomorrow', ['m']]);
+  assert.equal(third.note, 'Nothing is due today.', 'none due is not the same as all done');
+  assert.deepEqual(ids(dueWork(others, 'me', T)), [null, []]);
+  assert.deepEqual(dueDates('2027-01-01'), ['2027-01-01', '2026-12-31', '2027-01-02']);
+});
+
+test('the plan is about the tasks the bell is showing', () => {
+  assert.match(pickPrompt({ ...ctx(), people: [], focus: 'today' }).system, /Every task listed is due today/);
+  assert.doesNotMatch(pickPrompt({ ...ctx(), people: [] }).system, /Every task listed is/);
+  const loose = [pick({ taskId: null, title: 'Something for a goal' })];
+  assert.equal(normalizePicks(loose, ctx({ focus: 'today' })).length, 0);
+  assert.equal(normalizePicks(loose, ctx()).length, 1);
+});
+
+test('prepared work for a finished or removed task is closed', () => {
+  const items = [{ id: 1, status: 'pending', taskId: 't1' }, { id: 2, status: 'pending', taskId: 't2' },
+    { id: 3, status: 'pending', taskId: 'gone' }, { id: 4, status: 'approved', taskId: 't2' }, { id: 5, status: 'pending', taskId: null }];
+  assert.deepEqual(staleItems(items, [task(), task({ id: 't2', status: 'done' })]).map((i) => i.id), [2, 3]);
 });
 
 test('names go to the AI, email addresses do not', () => {
