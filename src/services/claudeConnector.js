@@ -92,10 +92,15 @@ export function seenAgo(iso, now = Date.now()) {
   return `on ${new Date(t).toLocaleDateString('en-CA')}`;
 }
 
-/** Open tasks to offer in a draft's task picker: A–Z within project, done ones out. */
-export function pickableTasks(tasks, projectsById = {}) {
+/**
+ * Open tasks to offer in a draft's task picker: A–Z within project, done ones
+ * out, and only from the workspaces the page is showing (`workspaceIds`: the
+ * one chosen in the left sidebar, or every one under "All workspaces").
+ */
+export function pickableTasks(tasks, projectsById = {}, workspaceIds = []) {
+  const shown = new Set(workspaceIds);
   return tasks
-    .filter((t) => !t.deleted && !t.archived && t.status !== 'done')
+    .filter((t) => !t.deleted && !t.archived && t.status !== 'done' && shown.has(t.workspaceId))
     .map((t) => ({ id: t.id, title: t.title || 'Untitled', project: projectsById[t.projectId]?.name || 'No project' }))
     .sort((a, b) => a.project.localeCompare(b.project) || a.title.localeCompare(b.title));
 }

@@ -1056,7 +1056,13 @@ else Claude's closing message; the heading is what the person asked.
 **Which task.** Started with `TASK_MONITOR_TASK_ID` set (Phase 2's Run
 button) → that task. Else the longest `claudeFolders` link containing the
 session's folder (`link_folder`, or the "Always log work in <folder>" box on
-Accept). Else none, and the draft asks when accepted.
+Accept). Else none, and the draft asks when accepted. **The card's Task dropdown
+offers only the open tasks of the workspace chosen in the left sidebar** (on
+request; every one under "All workspaces"): `pickableTasks` takes
+`useScopeWorkspaceIds()`. The task a draft came with stays on its list wherever
+it lives, marked "(in <workspace>)", and a task picked by hand is let go when a
+switch of workspace takes it off the list, so Accept never logs to a task the
+picker does not show.
 
 **Accept is one commit**: `acceptActivityDraft` stages the activity and its
 counter bump (`stageActivity`, which `addActivity` now uses too) and closes

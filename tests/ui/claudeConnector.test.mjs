@@ -53,10 +53,53 @@ test('the words around a draft', () => {
   const sorted = sortDrafts([{ id: 'old', untilTs: '2026-12-15' }, { id: 'new', untilTs: '2026-12-16' }]);
   assert.deepEqual(sorted.map((d) => d.id), ['new', 'old']);
   const opts = pickableTasks([
-    { id: '1', title: 'B', projectId: 'p' }, { id: '2', title: 'A', projectId: 'p' },
-    { id: '3', title: 'Done', projectId: 'p', status: 'done' }, { id: '4', title: 'Gone', deleted: true },
-  ], { p: { name: 'SBLAF' } });
+    { id: '1', title: 'B', projectId: 'p', workspaceId: 'w1' }, { id: '2', title: 'A', projectId: 'p', workspaceId: 'w1' },
+    { id: '3', title: 'Done', projectId: 'p', status: 'done', workspaceId: 'w1' }, { id: '4', title: 'Gone', deleted: true, workspaceId: 'w1' },
+  ], { p: { name: 'SBLAF' } }, ['w1']);
   assert.deepEqual(opts.map((o) => o.title), ['A', 'B'], 'open tasks only, A–Z');
+});
+
+test('the task picker offers only the tasks of the workspace chosen in the sidebar', () => {
+  const tasks = [{ id: '1', title: 'Work', workspaceId: 'w1' }, { id: '2', title: 'Home', workspaceId: 'w2' }];
+  const ids = (shown) => pickableTasks(tasks, {}, shown).map((o) => o.id);
+  assert.deepEqual(ids(['w1']), ['1']);
+  assert.deepEqual(ids(['w2']), ['2']);
+  assert.deepEqual(ids(['w1', 'w2']), ['2', '1'], 'All workspaces offers every one');
+  assert.deepEqual(ids([]), [], 'no workspace resolved yet: nothing, not everything');
+  const panel = read('src', 'components', 'ClaudeDraftsPanel.jsx');
+  assert.match(panel, /const \{ ids: shownIds \} = useScopeWorkspaceIds\(\);/);
+  assert.match(panel, /pickableTasks\(tasks, byId, shownIds\)/);
+});
+
+test('switching workspace drops a task picked by hand, and keeps the one the draft came with', async () => {
+  const t1 = { id: 't1', title: 'Work task', workspaceId: 'w1' };
+  const t2 = { id: 't2', title: 'Home task', workspaceId: 'w2' };
+  const taskById = { t1, t2 };
+  const work = [{ id: 't1', title: t1.title, project: 'P' }];
+  const home = [{ id: 't2', title: t2.title, project: 'H' }];
+  const row = (props) => h(DraftRow, { draft: { id: 'd2', prompt: 'x', hours: 1, date: '2026-12-16' }, task: null, taskById, options: work, ...props });
+  const accept = (c) => [...c.querySelectorAll('button')].find((b) => b.textContent === 'Accept');
+
+  const a = await mount(row({}));
+  const select = a.container.querySelector('select');
+  await React.act(async () => {
+    select.value = 't1';
+    select.dispatchEvent(new window.Event('change', { bubbles: true }));
+  });
+  assert.equal(accept(a.container).disabled, false);
+  await a.render(row({ options: home }));
+  assert.equal(a.container.querySelector('select').value, '', 'the picker is back to asking');
+  assert.equal(accept(a.container).disabled, true, 'nothing can be logged to a task it no longer shows');
+
+  const b = await mount(row({ draft: { id: 'd3', prompt: 'x', hours: 1, taskId: 't1' }, task: t1, linkedFrom: 'Work', options: home }));
+  assert.equal(b.container.querySelector('select').value, 't1');
+  assert.match(text(b.container), /Work task \(in Work\)/, 'and it says which workspace that is');
+  assert.equal(accept(b.container).disabled, false);
+
+  const c = await mount(row({ draft: { id: 'd4', prompt: 'x', hours: 1, taskId: 't1' }, task: null, options: [], loading: true }));
+  assert.match(text(c.container), /Choose a task…/, 'still loading is not "none"');
+  await c.render(row({ draft: { id: 'd4', prompt: 'x', hours: 1, taskId: 't1' }, task: t1, options: work }));
+  assert.equal(c.container.querySelector('select').value, 't1', 'a task that loads after its draft is still selected');
 });
 
 test('a draft with no task asks for one before it can be accepted', async () => {

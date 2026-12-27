@@ -7,10 +7,12 @@
 // summary and date already filled in, all editable — and Discard drops it,
 // with Undo. A draft that does not know its task asks for one, and can
 // remember the answer for its folder so the next session in it does not ask.
+// The tasks it offers are the ones in the workspace chosen in the left sidebar.
 //
 // The panel draws nothing at all when there is nothing waiting.
 import { useMemo, useState } from 'react';
 import { useAuth, useAllWorkspaceProjects, useAllWorkspaceTasks } from '../hooks/useTasks';
+import { useScopeWorkspaceIds, useWorkspaces } from '../hooks/useWorkspace';
 import { useActivityDrafts } from '../hooks/useClaudeConnector';
 import {
   acceptActivityDraft, discardActivityDraft, linkClaudeFolder, restoreActivityDraft,
@@ -21,13 +23,19 @@ import InfoTip from './InfoTip';
 
 export default function ClaudeDraftsPanel() {
   const drafts = useActivityDrafts();
-  const { tasks } = useAllWorkspaceTasks();
+  // Every workspace's tasks, because a draft can arrive already linked to a
+  // task in one you are not looking at; only the shown one's are OFFERED.
+  const { tasks, loading } = useAllWorkspaceTasks();
+  const { ids: shownIds } = useScopeWorkspaceIds();
+  const { workspaces } = useWorkspaces();
   const { projects } = useAllWorkspaceProjects();
   const taskById = useMemo(() => Object.fromEntries(tasks.map((t) => [t.id, t])), [tasks]);
   const options = useMemo(() => {
     const byId = Object.fromEntries(projects.map((p) => [p.id, p]));
-    return pickableTasks(tasks, byId);
-  }, [tasks, projects]);
+    return pickableTasks(tasks, byId, shownIds);
+  }, [tasks, projects, shownIds]);
+  const elsewhere = (t) => (t && !shownIds.includes(t.workspaceId)
+    ? workspaces.find((w) => w.id === t.workspaceId)?.name || 'another workspace' : '');
 
   if (!drafts.length) return null;
   return (
@@ -41,24 +49,35 @@ export default function ClaudeDraftsPanel() {
         </InfoTip>
       </div>
       <ul className="cd-list">
-        {drafts.map((d) => (
-          <DraftRow key={d.id} draft={d} task={d.taskId ? taskById[d.taskId] : null} options={options} taskById={taskById} />
-        ))}
+        {drafts.map((d) => {
+          const linked = d.taskId ? taskById[d.taskId] : null;
+          return (
+            <DraftRow key={d.id} draft={d} task={linked} linkedFrom={elsewhere(linked)}
+              options={options} taskById={taskById} loading={loading} />
+          );
+        })}
       </ul>
     </section>
   );
 }
 
-export function DraftRow({ draft, task: linked, options, taskById }) {
+export function DraftRow({ draft, task: linkedTask, linkedFrom = '', options, taskById, loading = false }) {
   const { userId } = useAuth();
   const toast = useToast();
-  const [taskId, setTaskId] = useState(linked && !linked.deleted ? linked.id : '');
+  const [choice, setChoice] = useState(null); // null: nobody has touched the picker
   const [hours, setHours] = useState(String(draft.hours ?? ''));
   const [summary, setSummary] = useState(draft.summary || '');
   const [date, setDate] = useState(draft.date || '');
   const [remember, setRemember] = useState(true);
   const [busy, setBusy] = useState(false);
 
+  // The draft's own task is always on the list, wherever it lives. A task
+  // picked by hand counts only while the list still offers it: after a switch
+  // of workspace, Accept must not log to a task the picker no longer shows.
+  const linked = linkedTask && !linkedTask.deleted ? linkedTask : null;
+  const wanted = choice ?? (linked?.id || '');
+  const linkedOffered = !!linked && options.some((o) => o.id === linked.id);
+  const taskId = wanted === linked?.id || options.some((o) => o.id === wanted) ? wanted : '';
   const task = taskId ? taskById[taskId] : null;
   const picked = !!task && task.id !== draft.taskId;
   // What was asked heads it: a session's title is set once and can be about
@@ -105,9 +124,9 @@ export function DraftRow({ draft, task: linked, options, taskById }) {
       <div className="cd-fields">
         <label className="cd-field cd-field-task" htmlFor={`${fid}-task`}>
           <span className="cd-label">Task</span>
-          <select id={`${fid}-task`} className="select cd-input" value={taskId} onChange={(e) => setTaskId(e.target.value)}>
-            <option value="">Choose a task…</option>
-            {linked && linked.status === 'done' && <option value={linked.id}>{linked.title}</option>}
+          <select id={`${fid}-task`} className="select cd-input" value={taskId} onChange={(e) => setChoice(e.target.value)}>
+            <option value="">{options.length || loading ? 'Choose a task…' : 'No open tasks in this workspace'}</option>
+            {linked && !linkedOffered && <option value={linked.id}>{linked.title}{linkedFrom ? ` (in ${linkedFrom})` : ''}</option>}
             {options.map((o) => <option key={o.id} value={o.id}>{o.project} · {o.title}</option>)}
           </select>
         </label>
