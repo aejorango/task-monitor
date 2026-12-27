@@ -93,6 +93,24 @@ const SETTINGS_SECTIONS = {
   // components/TutorialView.jsx — a two-column page, not a band here.
 };
 
+// One picture per kind of notification, so each block on the tab is known
+// before its title is read. Decorative: the heading beside it says the same.
+const NOTIFICATION_ICONS = {
+  notifications:  '/notifications/browser.webp',
+  assistant:      '/notifications/assistant.webp',
+  'daily-digest': '/notifications/email.webp',
+  'due-alerts':   '/notifications/due.webp',
+};
+
+function NotificationHeading({ id, children }) {
+  return (
+    <h2 className="review-h2-accent has-icon">
+      <img className="notif-icon" src={NOTIFICATION_ICONS[id]} alt="" width="48" height="48" />
+      {children}
+    </h2>
+  );
+}
+
 export default function SettingsView({ section = 'preferences' }) {
   const toast = useToast();
   const ask = useDialog();
@@ -363,7 +381,7 @@ export default function SettingsView({ section = 'preferences' }) {
 
 {show('notifications') && (
         <section id="settings-notifications" className="review-section htu-section">
-          <h2 className="review-h2-accent">Notifications</h2>
+          <NotificationHeading id="notifications">Notifications</NotificationHeading>
           <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
             <span className={`badge badge-soft-${notifPerm === 'granted' ? 'success' : notifPerm === 'denied' ? 'danger' : 'muted'}`}>
               {notifPerm === 'granted' ? 'enabled' : notifPerm === 'denied' ? 'blocked' : notifPerm === 'unsupported' ? 'unsupported' : 'not set'}
@@ -396,7 +414,7 @@ export default function SettingsView({ section = 'preferences' }) {
 
 {show('assistant') && isSuperadmin && (
         <section id="settings-assistant" className="review-section htu-section">
-          <h2 className="review-h2-accent">Assistant</h2>
+          <NotificationHeading id="assistant">Assistant</NotificationHeading>
           <p className="muted small" style={{ marginTop: 0 }}>
             The bell lists your unfinished tasks: due today, then left from yesterday, then due tomorrow.
             Click one and it reads everything on the task, then prepares the next step: an email, a prompt
@@ -408,7 +426,7 @@ export default function SettingsView({ section = 'preferences' }) {
 
 {show('daily-digest') && (
         <section id="settings-daily-digest" className="review-section htu-section">
-          <h2 className="review-h2-accent">Daily reminder email</h2>
+          <NotificationHeading id="daily-digest">Daily reminder email</NotificationHeading>
           <p className="muted small" style={{ marginTop: 0 }}>
             One message a morning: everything due that day, what is due the next day, and the
             five oldest things still open from the past week. It is sent once a day and never
@@ -420,7 +438,7 @@ export default function SettingsView({ section = 'preferences' }) {
 
 {show('due-alerts') && (
         <section id="settings-due-alerts" className="review-section htu-section">
-          <h2 className="review-h2-accent">Due-task alerts</h2>
+          <NotificationHeading id="due-alerts">Due-task alerts</NotificationHeading>
           <p className="muted small" style={{ marginTop: 0 }}>
             An in-app alert opens for one due task at a time with a ready-to-run GenAI prompt.
             Snooze and skip are remembered on this device only.

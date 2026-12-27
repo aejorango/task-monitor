@@ -528,6 +528,16 @@ rather than the mockup's orange, because the fill colour is unreadable at 11px
 on its own tint. An open action item's due date turns red only once it is
 past, never on a done item. Guarded by `tests/ui/minutesExplorer.test.mjs`.
 
+**Settings → Notifications has a 3D picture per kind** (on request): a bell for
+browser notifications, a robot head for the assistant, an envelope with a
+morning sun for the daily email, a calendar with a clock for due-task alerts.
+They are `public/notifications/*.webp` (144px, transparent, made in Higgsfield
+as one set: matte clay, the app's deep blue and off-white, one accent each) and
+stand where the heading's dot was, at 48px, `alt=""`. A block added to that tab
+needs one too: `NOTIFICATION_ICONS` in `SettingsView.jsx`, guarded by
+`tests/ui/notificationIcons.test.mjs`. This is the one place the app draws 3D
+pictures; commands and the rail keep their outline icons.
+
 **Settings is five routes over one component** (six until T-0158 moved Tutorial to the Dashboard hub). `SETTINGS_SECTIONS` in
 `SettingsView.jsx` maps each route to the blocks it draws, and the blocks are
 only **mounted** when their tab is open — several subscribe or probe the local

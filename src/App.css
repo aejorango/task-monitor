@@ -1919,6 +1919,11 @@ a:hover { text-decoration: underline; }
   flex-shrink: 0;
 }
 
+/* Settings → Notifications: a 3D picture stands where the dot was. */
+.review-h2-accent.has-icon { gap: 12px; margin-bottom: 10px; }
+.review-h2-accent.has-icon::before { content: none; }
+.notif-icon { width: 48px; height: 48px; flex: none; object-fit: contain; }
+
 /* Card with no visible chrome — blends into the page background */
 .review-section-plain {
   background: transparent;
