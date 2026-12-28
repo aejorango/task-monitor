@@ -24,6 +24,7 @@ import WbsModal from './WbsModal';
 import { ProjectEditor } from './ProjectsView';
 import ProjectSearch from './ProjectSearch';
 import { friendlyError } from '../services/access';
+import { archivedWorkspaces } from '../services/activeWorkspace';
 import ExportButton from './ExportButton';
 import { buildGoalsDocument } from '../services/exporters';
 import { useQuickCreate, newSeed, useSeededField } from '../hooks/useQuickCreate';
@@ -114,16 +115,18 @@ export default function GoalsView() {
     return m;
   }, [projects, tasks, wsNameById]);
 
-  // Project options grouped by workspace for the editor picker.
+  // Project options grouped by workspace for the editor picker. An archived
+  // workspace's projects still count where they are linked; they are not offered.
   const projectsByWorkspace = useMemo(() => {
     const groups = {};
-    projects.forEach((p) => {
+    const putAway = new Set(archivedWorkspaces(workspaces).map((w) => w.id));
+    projects.filter((p) => !putAway.has(p.workspaceId)).forEach((p) => {
       const wsName = wsNameById[p.workspaceId] || 'Workspace';
       (groups[wsName] = groups[wsName] || []).push(p);
     });
     Object.values(groups).forEach((arr) => arr.sort((a, b) => (a.name || '').localeCompare(b.name || '')));
     return Object.entries(groups).sort((a, b) => a[0].localeCompare(b[0]));
-  }, [projects, wsNameById]);
+  }, [projects, wsNameById, workspaces]);
 
   // "3 goals · 1 at risk" — the mockup's own count line. At risk is the red
   // tone, and a goal nothing in which is measured is NOT red: see

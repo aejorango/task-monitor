@@ -27,6 +27,35 @@
 // Pure — no Firebase, no localStorage, no clock — so `node --test` can put it
 // through every case.
 
+// ── Archived: put away, never deleted ───────────────────────────────────────
+// `archived` on the workspace document, set in the workspace editor. It is one
+// fact for every member: an archived workspace leaves the switcher, "All
+// workspaces", My week and the assistant, and waits in Settings → Workspaces →
+// Archived. Goals still count its projects — finished work was still done.
+
+/** The workspaces in use: neither archived nor deleted. */
+export const openWorkspaces = (workspaces = []) =>
+  (workspaces || []).filter((w) => w && w.id && !w.deleted && !w.archived);
+
+/** The ones put away. */
+export const archivedWorkspaces = (workspaces = []) =>
+  (workspaces || []).filter((w) => w && w.id && !w.deleted && w.archived);
+
+/** Whether this one is put away while there is another to work in instead. */
+export function isPutAway(workspaces, id) {
+  return archivedWorkspaces(workspaces).some((w) => w.id === id) && openWorkspaces(workspaces).length > 0;
+}
+
+/** Why this person cannot archive or restore this workspace; '' when they can. */
+export function archiveBlockedReason(workspace, { uid, workspaces = [] } = {}) {
+  const role = workspace?.acl?.[uid];
+  if (role !== 'owner' && role !== 'admin') return 'Only an owner or admin of this workspace can change this.';
+  if (!workspace.archived && !openWorkspaces(workspaces).some((w) => w.id !== workspace.id)) {
+    return 'This is your only active workspace. Create or activate another one first.';
+  }
+  return '';
+}
+
 /**
  * The workspace id that should be active after `workspaces` arrives.
  *
@@ -42,13 +71,17 @@ export function nextActiveWorkspaceId(workspaces, current = null) {
   // if the list really is empty there is nothing better to point at anyway.
   if (list.length === 0) return current ?? null;
 
+  // The active one was archived: move to one in use. When every workspace is
+  // archived there is nowhere better to be, so it stays.
+  if (current && isPutAway(list, current)) return openWorkspaces(list)[0].id;
+
   // Still a member — nothing to do. This is the overwhelmingly common path and
   // it must not churn the id, because every workspace-scoped listener in the
   // app tears down and rebuilds when it changes.
   if (current && list.some((w) => w.id === current)) return current;
 
-  // Removed from it, or nothing chosen yet: fall to the first one.
-  return list[0].id;
+  // Removed from it, or nothing chosen yet: fall to the first one in use.
+  return (openWorkspaces(list)[0] || list[0]).id;
 }
 
 /**
@@ -76,7 +109,7 @@ export function isResolvingWorkspace({ ready, userId, workspaceId }) {
 /** The workspace ids a page should read. Archived and deleted ones are left out. */
 export function scopeWorkspaceIds({ all, activeId, workspaces = [] }) {
   if (!all) return activeId ? [activeId] : [];
-  const ids = workspaces.filter((w) => w && w.id && !w.deleted && !w.archived).map((w) => w.id);
+  const ids = openWorkspaces(workspaces).map((w) => w.id);
   // The active one first, so a merged list's ties break the way a single one did.
   return activeId && ids.includes(activeId) ? [activeId, ...ids.filter((id) => id !== activeId)] : ids;
 }
@@ -104,7 +137,7 @@ export function mergedMemberProfiles(workspaces = []) {
 export function viewWorkspace({ all, activeId, workspaces = [] }) {
   const active = workspaces.find((w) => w.id === activeId) || null;
   if (!all) return active;
-  const live = workspaces.filter((w) => w && !w.deleted && !w.archived);
+  const live = openWorkspaces(workspaces);
   const members = [...new Set(live.flatMap((w) => w.members || []))];
   return {
     ...(active || {}),

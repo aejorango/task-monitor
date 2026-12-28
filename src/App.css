@@ -736,6 +736,12 @@ a:hover { text-decoration: underline; }
 .ws-list-info { flex: 1; overflow: hidden; }
 .ws-list-name { font-weight: 600; font-size: 14px; }
 .ws-list-actions { display: flex; gap: 6px; flex-shrink: 0; }
+.ws-seg { margin-left: 0; }
+.ws-seg .seg-btn.is-on { background: var(--c-accent-soft); box-shadow: none; }
+.ws-archive { border-top: 1px solid var(--c-border); padding-top: 12px; }
+.ws-archive-check { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; cursor: pointer; }
+.ws-archive-check input { accent-color: var(--c-accent); }
+.ws-archive p { margin: 4px 0 0; }
 
 
 .session-pill {

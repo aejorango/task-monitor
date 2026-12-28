@@ -12,6 +12,7 @@ import Icon from './Icon';
 import AssistantBell from './AssistantBell';
 import TaskDoneCelebration from './TaskDoneCelebration';
 import { goToTask as openTask } from '../services/openTask';
+import { isPutAway } from '../services/activeWorkspace';
 import { versionLine } from '../services/appVersion';
 import TutorialGuide from './TutorialGuide';
 import { friendlyError } from '../services/access';
@@ -142,11 +143,14 @@ export default function AppShell({ userId, ready, projects, route, navigate, chi
   // 1. If URL has ?ws=<id> and it's different from current state, sync state to URL.
   // 2. If state has an active workspace but URL doesn't, push it into the URL
   //    so the URL is shareable and survives refresh.
+  // 3. An archived workspace is not opened by its URL: the link would put you
+  //    back in the one that was just put away. The URL is corrected instead.
+  const routePutAway = isPutAway(workspaces, route.workspaceId);
   useEffect(() => {
-    if (route.workspaceId && route.workspaceId !== activeWs) {
-      setActiveWorkspaceId(route.workspaceId);
-    }
-  }, [route.workspaceId, activeWs]);
+    if (!route.workspaceId || route.workspaceId === activeWs) return;
+    if (!routePutAway) setActiveWorkspaceId(route.workspaceId);
+    else if (activeWs) navRef.current({ workspaceId: activeWs });
+  }, [route.workspaceId, activeWs, routePutAway]);
   useEffect(() => {
     if (activeWs && route.workspaceId !== activeWs) {
       navigate({ workspaceId: activeWs });

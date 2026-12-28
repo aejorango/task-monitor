@@ -12,6 +12,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useAllWorkspaceProjects, useAuth } from './useTasks';
 import { useWorkspaces } from './useWorkspace';
+import { openWorkspaces } from '../services/activeWorkspace';
 import { useAiStatus } from './useAiStatus';
 import {
   addAssistantItem, claimAssistantDay, finishAssistantDay, getAllTasksOnce, getAssistantItems, getAssistantItemsForTask,
@@ -29,7 +30,9 @@ const AT_ONCE = 2;
 
 export function useAssistant({ planTime }) {
   const { userId } = useAuth();
-  const { workspaces } = useWorkspaces();
+  // Not the archived ones: nothing in them is due any more.
+  const { workspaces: joined } = useWorkspaces();
+  const workspaces = useMemo(() => openWorkspaces(joined), [joined]);
   const { available, provider } = useAiStatus();
   const aiReady = available && !!provider && provider !== 'mock';
 

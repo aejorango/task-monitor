@@ -32,7 +32,7 @@ import {
 } from './useWorkspace';
 import { mergeProjectLists } from '../services/projects';
 import { createSharedSubscription } from '../services/sharedSubscription';
-import { isResolvingWorkspace } from '../services/activeWorkspace';
+import { isResolvingWorkspace, openWorkspaces } from '../services/activeWorkspace';
 
 // ─── Shared listeners ───────────────────────────────────────────────────────
 // One Firestore query per (collection, workspace), however many components ask.
@@ -501,7 +501,8 @@ export function useAllWorkspaceTasks() {
 export function useMyTasksAcrossWorkspaces() {
   const { userId, ready } = useAuth();
   const { workspaces, loading: wsLoading } = useWorkspaces();
-  const wsKey = workspaces.map((w) => w.id).sort().join(',');
+  // Not the archived ones: a week is what there is to do.
+  const wsKey = openWorkspaces(workspaces).map((w) => w.id).sort().join(',');
   const [tasks, setTasks] = useState([]);
   const [loading, setLoading] = useState(true);
 

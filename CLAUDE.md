@@ -546,6 +546,21 @@ to spam a CLI. The "On this page" rail is gone; the tab strip is that list.
 `WorkspaceMembers` is exported so the Members page and the Workspaces modal
 render one implementation, not two.
 
+**A workspace can be archived** (on request). Settings → Workspaces has an
+**Active (n) · Archived (n)** switch — always there, so the archived ones have
+an address even when there are none — and the workspace editor has an **Archive
+this workspace** tick box; an archived row has **Make active**. All three write
+`archived` on the workspace document, with Undo. It is one fact for every
+member, so only an owner or admin may change it, and the last active workspace
+cannot be archived (`archiveBlockedReason`). The rules are in
+`services/activeWorkspace.js`: `openWorkspaces` is what the switcher, "All
+workspaces", My week and the assistant read; archiving the one you are in moves
+you to another (`nextActiveWorkspaceId`), and an old `?ws=` link does not bring
+you back into it (`isPutAway`). **Goals still count its projects** — finished
+work was still done — they are only not offered in the goal's search. The daily
+email's filter is in `functions/dailyDigest.js` and needs a functions deploy.
+Guarded by `tests/ui/archiveWorkspace.test.mjs`.
+
 ## The phone app (≤720px)
 
 `src/mobile/*` is "Mobile App v7.dc.html", built as **its own shell**, not the

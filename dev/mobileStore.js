@@ -40,6 +40,7 @@ let state = {
       segments: [{ id: 'sg-1', name: 'Lending' }, { id: 'sg-2', name: 'Growth' }],
     },
     { id: 'ws-2', name: 'Personal', color: '#137a36', members: [ME], memberProfiles: { [ME]: PROFILES[ME] }, acl: { [ME]: 'owner' } },
+    { id: 'ws-3', name: 'Client pilot 2025', color: '#7B2D8F', archived: true, members: [ME, 'u-mia'], memberProfiles: { [ME]: PROFILES[ME] }, acl: { [ME]: 'owner', 'u-mia': 'editor' } },
   ],
   projects: [
     { id: 'p-sblaf', workspaceId: 'ws-1', name: 'SBLAF onboarding', segment: 'Lending', color: '#0051BA', userId: ME, members: ['u-mia', 'u-raf'],
@@ -319,6 +320,7 @@ const CALLS = {
     set((s) => ({ ...s, workspaces: [...s.workspaces, w] }));
     return w;
   },
+  async updateWorkspace(id, updates) { set((s) => ({ ...s, workspaces: s.workspaces.map((w) => (w.id === id ? { ...w, ...updates } : w)) })); },
   async updateWorkspaceMemberRole(ws, uid, role) {
     set((s) => ({ ...s, workspaces: s.workspaces.map((w) => (w.id === ws.id ? { ...w, acl: { ...w.acl, [uid]: role } } : w)) }));
   },

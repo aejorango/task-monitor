@@ -106,7 +106,11 @@ async function context(db) {
   ]);
 
   const wsMembers = new Map();
-  wsSnap.docs.forEach((d) => wsMembers.set(d.id, new Set(d.data()?.members || [])));
+  const archivedWs = new Set();
+  wsSnap.docs.forEach((d) => {
+    wsMembers.set(d.id, new Set(d.data()?.members || []));
+    if (d.data()?.archived) archivedWs.add(d.id);
+  });
 
   const projName = new Map();
   const projMembers = new Map();
@@ -120,9 +124,11 @@ async function context(db) {
     nameOf: (task) => (task?.projectId ? projName.get(task.projectId) || null : null),
     // A shared project reaches members who are not in its workspace, which is
     // why the project ACL is a second way in rather than a narrowing.
-    canSee: (uid, task) =>
+    // An archived workspace has been put away: nothing in it is due any more.
+    canSee: (uid, task) => !archivedWs.has(task?.workspaceId) && (
       (wsMembers.get(task?.workspaceId)?.has(uid) ?? false)
-      || (task?.projectId ? (projMembers.get(task.projectId)?.has(uid) ?? false) : false),
+      || (task?.projectId ? (projMembers.get(task.projectId)?.has(uid) ?? false) : false)
+    ),
   };
 }
 

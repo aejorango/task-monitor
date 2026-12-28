@@ -20,6 +20,7 @@ import {
   softDeleteCompany,
   setUserCompany,
   subscribeToCompany,
+  updateWorkspace,
 } from '../services/firebase';
 import { useAllCompanies } from '../hooks/useCompany';
 import WorkspaceEditor from './WorkspaceEditor';
@@ -67,6 +68,7 @@ import { useDialog } from './Dialog';
 import { versionLine } from '../services/appVersion';
 import { downloadFile } from '../services/download';
 import { friendlyError } from '../services/access';
+import { archivedWorkspaces, archiveBlockedReason, openWorkspaces } from '../services/activeWorkspace';
 import {
   DEFAULT_DIGEST, digestErrorMessage, sendDigestNow, setDigestEnabled, subscribeToDigestPref,
 } from '../services/dailyDigest';
@@ -1336,13 +1338,25 @@ function WebhookEditor({ hook, userId, onClose }) {
 
 function WorkspacesSection({ currentUser, isSuperadmin = false }) {
   const { workspaces } = useWorkspaces();
+  const toast = useToast();
+  const open = openWorkspaces(workspaces);
+  const archived = archivedWorkspaces(workspaces);
+  const [tab, setTab] = useState('active');       // 'active' | 'archived'
+  const shown = tab === 'archived' ? archived : open;
   const activeId = useActiveWorkspaceId();
   const active = workspaces.find((w) => w.id === activeId);
   const [editing, setEditing] = useState(null);   // workspace or 'new'
   const [showMembers, setShowMembers] = useState(false);
 
-  const isOwner = active?.acl?.[currentUser?.uid] === 'owner';
-  const isAdmin = isOwner || active?.acl?.[currentUser?.uid] === 'admin';
+  const makeActive = async (w) => {
+    try {
+      await updateWorkspace(w.id, { archived: false });
+      toast.success(`“${w.name}” is active again.`, { undo: () => updateWorkspace(w.id, { archived: true }) });
+    } catch (err) {
+      console.error(err);
+      toast.error(friendlyError(err, 'Could not make that workspace active.'));
+    }
+  };
 
   return (
     <section id="settings-workspaces" className="review-section htu-section">
@@ -1351,17 +1365,27 @@ function WorkspacesSection({ currentUser, isSuperadmin = false }) {
       <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'center', marginBottom: 12 }}>
         <div style={{ flex: 1, minWidth: 240 }}>
           <p className="muted small" style={{ margin: 0 }}>
-            You belong to <strong>{workspaces.length}</strong> workspace{workspaces.length === 1 ? '' : 's'}.
-            {active && <> Currently active: <strong>{active.name}</strong>.</>}
+            {active && <>You are in <strong>{active.name}</strong>.</>}
           </p>
         </div>
+        <span className="seg ws-seg" role="group" aria-label="Which workspaces to show">
+          {[['active', 'Active', open.length], ['archived', 'Archived', archived.length]].map(([id, label, n]) => (
+            <button key={id} type="button" className={`seg-btn${tab === id ? ' is-on' : ''}`}
+              aria-pressed={tab === id} onClick={() => setTab(id)}>{label} ({n})</button>
+          ))}
+        </span>
         <button className="btn btn-primary" onClick={() => setEditing('new')}>+ New workspace</button>
       </div>
 
-      {workspaces.length > 0 && (
+      {tab === 'archived' && archived.length === 0 && (
+        <p className="muted small">No archived workspaces. To put one away, press Edit on it and tick “Archive this workspace”.</p>
+      )}
+
+      {shown.length > 0 && (
         <div className="ws-list">
-          {workspaces.map((w) => {
+          {shown.map((w) => {
             const isActive = w.id === activeId;
+            const blocked = w.archived ? archiveBlockedReason(w, { uid: currentUser?.uid, workspaces }) : '';
             const myRole = w.acl?.[currentUser?.uid] || 'member';
             return (
               <div key={w.id} className={`ws-list-item ${isActive ? 'active' : ''}`}>
@@ -1374,7 +1398,11 @@ function WorkspacesSection({ currentUser, isSuperadmin = false }) {
                   {w.description && <div className="muted small" style={{ marginTop: 2 }}>{w.description}</div>}
                 </div>
                 <div className="ws-list-actions">
-                  {!isActive && (
+                  {w.archived && (
+                    <button className="btn btn-sm" disabled={!!blocked} title={blocked || undefined}
+                      aria-label={`Make ${w.name} active`} onClick={() => makeActive(w)}>Make active</button>
+                  )}
+                  {!isActive && !w.archived && (
                     <button className="btn btn-sm" onClick={() => setActiveWorkspaceId(w.id)}>Switch to</button>
                   )}
                   <button className="btn btn-sm" onClick={() => setEditing(w)}>Edit</button>

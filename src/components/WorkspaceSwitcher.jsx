@@ -6,13 +6,15 @@
 
 import { useEffect, useRef, useState } from 'react';
 import WorkspaceEditor from './WorkspaceEditor';
+import { openWorkspaces } from '../services/activeWorkspace';
 
 export default function WorkspaceSwitcher({ workspaces, activeId, onSwitch, onManage, allOn = false, onAll = null }) {
   const [open, setOpen] = useState(false);
   const [creating, setCreating] = useState(false);
   const ref = useRef(null);
   const active = workspaces.find((w) => w.id === activeId) || workspaces[0];
-  const live = workspaces.filter((w) => !w.deleted && !w.archived);
+  // Archived ones are in Settings → Workspaces → Archived ("Manage workspaces").
+  const live = openWorkspaces(workspaces);
 
   useEffect(() => {
     if (!open) return;
@@ -56,7 +58,7 @@ export default function WorkspaceSwitcher({ workspaces, activeId, onSwitch, onMa
                 {allOn && <span className="ws-check">✓</span>}
               </button>
             )}
-            {workspaces.map((w) => (
+            {live.map((w) => (
               <button
                 key={w.id}
                 className={`ws-menu-item ${!allOn && w.id === activeId ? 'active' : ''}`}

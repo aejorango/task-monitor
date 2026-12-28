@@ -13,6 +13,8 @@ import {
 import { useToast } from './Toast';
 import { useDialog } from './Dialog';
 import { useModalDialog } from '../hooks/useModalDialog';
+import { useWorkspaces } from '../hooks/useWorkspace';
+import { archiveBlockedReason } from '../services/activeWorkspace';
 
 const COLORS = ['#4f46e5', '#0ea5e9', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#ec4899', '#14b8a6'];
 const ICONS  = ['◆', '◉', '◈', '▲', '★', '☀', '✦', '✿', '⌘', '⚡', '☂', '✈'];
@@ -36,7 +38,11 @@ export default function WorkspaceEditor({ workspace, onClose }) {
   const [logoPreviewError, setLogoPreviewError] = useState(false);
   const fileInputRef = useRef(null);
   const [knowledge, setKnowledge] = useState(workspace?.knowledge || null);
+  const [archived, setArchived]   = useState(!!workspace?.archived);
   const [saving, setSaving]       = useState(false);
+  const { workspaces } = useWorkspaces();
+  const archiveBlocked = isNew ? '' : archiveBlockedReason(workspace, { uid: userId, workspaces });
+  const others = Math.max(0, (workspace?.members?.length || 1) - 1);
 
   const pickLogo = () => fileInputRef.current?.click();
 
@@ -137,7 +143,15 @@ export default function WorkspaceEditor({ workspace, onClose }) {
         const result = await addWorkspace(userId, payload);
         onClose(result.id);
       } else {
-        await updateWorkspace(workspace.id, payload);
+        // Sent only when it was changed here, so saving a new name never undoes
+        // an archive somebody else made while this was open.
+        const moved = !archiveBlocked && archived !== !!workspace.archived;
+        await updateWorkspace(workspace.id, moved ? { ...payload, archived } : payload);
+        if (moved) {
+          toast.success(archived ? `“${payload.name}” archived.` : `“${payload.name}” is active again.`, {
+            undo: () => updateWorkspace(workspace.id, { archived: !archived }),
+          });
+        }
         onClose();
       }
     } catch (err) {
@@ -288,6 +302,21 @@ export default function WorkspaceEditor({ workspace, onClose }) {
           )}
           hint="Every project in this workspace uses this notebook unless it picks its own. AI answers can then be grounded in your own documents."
         />
+
+        {!isNew && (
+          <div className="field ws-archive">
+            <label className="ws-archive-check">
+              <input type="checkbox" checked={archived} disabled={saving || !!archiveBlocked}
+                aria-describedby="ws-archive-note" onChange={(e) => setArchived(e.target.checked)} />
+              <span>Archive this workspace</span>
+            </label>
+            <p className="muted small" id="ws-archive-note">
+              {archiveBlocked || (archived
+                ? `Hidden from the sidebar, the calendar and every list${others ? `, for you and ${others} other member${others === 1 ? '' : 's'}` : ''}. Nothing is deleted. Untick to make it active.`
+                : 'Active. Tick to put it away without deleting anything.')}
+            </p>
+          </div>
+        )}
 
         <div className="modal-actions">
           {!isNew && <button className="btn btn-danger" onClick={remove} disabled={saving}>Delete</button>}
