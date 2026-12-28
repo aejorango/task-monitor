@@ -129,7 +129,7 @@ export function firestoreApi(cfg) {
   let cache = null;
   const load = async () => {
     if (cache && cache.at > Date.now() - 60000) return cache;
-    const workspaces = (await db.query('workspaces', [['members', 'ARRAY_CONTAINS', cfg.userId]])).filter((w) => !w.deleted);
+    const workspaces = (await db.query('workspaces', [['members', 'ARRAY_CONTAINS', cfg.userId]])).filter((w) => !w.deleted && !w.archived);
     const per = await Promise.all(workspaces.map(async (w) => ({
       tasks: await db.query('tasks', [['workspaceId', 'EQUAL', w.id]]).catch(() => []),
       projects: await db.query('projects', [['workspaceId', 'EQUAL', w.id]]).catch(() => []),
